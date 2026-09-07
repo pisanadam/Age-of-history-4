@@ -44,8 +44,10 @@ AOH.Cheats = (function () {
   };
 
   function toggle() { open ? close() : show(); }
-  function show() { open = true; $('#cheats').hidden = false; $('#btnCheats').classList.add('on'); render(); setTimeout(() => $('#chConsole').focus(), 60); }
-  function close() { open = false; $('#cheats').hidden = true; $('#btnCheats').classList.remove('on'); }
+  function show() { open = true; $('#cheats').hidden = false; $('#btnCheats').classList.add('on');
+    document.body.classList.add('cheats-open'); render(); setTimeout(() => $('#chConsole').focus(), 60); }
+  function close() { open = false; $('#cheats').hidden = true; $('#btnCheats').classList.remove('on');
+    document.body.classList.remove('cheats-open'); }
   const isOpen = () => open;
 
   function anyActive() {

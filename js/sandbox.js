@@ -65,6 +65,7 @@ AOH.Sandbox = (function () {
     open = true;
     $('#sandbox').hidden = false;
     $('#btnSandbox').classList.add('on');
+    document.body.classList.add('sandbox-open');
     document.getElementById('map').classList.toggle('painting', tool !== 'none');
     render();
   }
@@ -72,6 +73,7 @@ AOH.Sandbox = (function () {
     open = false;
     $('#sandbox').hidden = true;
     $('#btnSandbox').classList.remove('on');
+    document.body.classList.remove('sandbox-open');
     document.getElementById('map').classList.remove('painting');
     AOH.Render.setHighlight(null);
   }

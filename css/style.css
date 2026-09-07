@@ -141,6 +141,12 @@ kbd{font:600 10px var(--f-ui);background:rgba(0,0,0,.35);border:1px solid rgba(2
 .list-row .nm{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .empty{padding:24px 10px;text-align:center;color:var(--ink3);font-size:12px}
 
+/* keep the floating editors from sitting on top of the game panels */
+@media(min-width:1181px){
+  body.cheats-open #provPanel{left:412px}
+  body.sandbox-open #sidePanel{right:412px}
+}
+
 /* ─────────── bottom bar ─────────── */
 #bottombar{
   position:absolute;left:0;right:0;bottom:0;height:68px;z-index:30;
