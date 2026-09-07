@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Age of Civilizations — Definitive HTML Edition</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div id="app">
+
+  <canvas id="map"></canvas>
+  <div id="mapTip" class="map-tip" hidden></div>
+
+  <!-- ══════════════ TOP BAR ══════════════ -->
+  <header id="topbar" hidden>
+    <div class="tb-left">
+      <button class="icon-btn" id="btnMenu" title="Menü (Esc)">☰</button>
+      <div class="flag-chip" id="tbFlag"></div>
+      <div class="tb-country">
+        <div class="tb-cname" id="tbName">—</div>
+        <div class="tb-cideo" id="tbIdeo">—</div>
+      </div>
+    </div>
+
+    <div class="tb-stats">
+      <div class="stat" title="Hazine / Gelir"><span class="si">🪙</span><b id="stGold">0</b><i id="stIncome">+0</i></div>
+      <div class="stat" title="Toplam ordu"><span class="si">⚔️</span><b id="stArmy">0</b><i id="stManpower">0</i></div>
+      <div class="stat" title="İl sayısı"><span class="si">🏳️</span><b id="stProv">0</b><i id="stProvPct">0%</i></div>
+      <div class="stat" title="Nüfus"><span class="si">👥</span><b id="stPop">0</b><i id="stGrowth">+0%</i></div>
+      <div class="stat" title="İstikrar"><span class="si">⚖️</span><b id="stStab">0</b><i id="stStabT">—</i></div>
+      <div class="stat" title="Teknoloji"><span class="si">🔬</span><b id="stTech">0</b><i>seviye</i></div>
+    </div>
+
+    <div class="tb-right">
+      <div class="tb-date">
+        <div class="tb-year" id="tbYear">—</div>
+        <div class="tb-turn" id="tbTurn">Tur 1</div>
+      </div>
+      <button class="gold-btn" id="btnEndTurn">Turu Bitir <kbd>Space</kbd></button>
+    </div>
+  </header>
+
+  <!-- ══════════════ LEFT: PROVINCE PANEL ══════════════ -->
+  <aside id="provPanel" class="panel left" hidden>
+    <div class="panel-head">
+      <div class="ph-title" id="ppName">İl</div>
+      <button class="icon-btn sm" id="ppClose">✕</button>
+    </div>
+    <div class="panel-body" id="ppBody"></div>
+  </aside>
+
+  <!-- ══════════════ RIGHT: SIDE TABS ══════════════ -->
+  <aside id="sidePanel" class="panel right" hidden>
+    <div class="panel-head">
+      <div class="ph-title" id="spTitle">Panel</div>
+      <button class="icon-btn sm" id="spClose">✕</button>
+    </div>
+    <div class="panel-body" id="spBody"></div>
+  </aside>
+
+  <!-- ══════════════ BOTTOM BAR ══════════════ -->
+  <footer id="bottombar" hidden>
+    <div class="bb-group" id="mapModes"></div>
+    <div class="bb-spacer"></div>
+    <div class="bb-group">
+      <button class="tool-btn" data-panel="country"  title="Ülke">🏛️<span>Ülke</span></button>
+      <button class="tool-btn" data-panel="diplo"    title="Diplomasi">🤝<span>Diplomasi</span></button>
+      <button class="tool-btn" data-panel="tech"     title="Teknoloji">🔬<span>Teknoloji</span></button>
+      <button class="tool-btn" data-panel="economy"  title="Ekonomi">💰<span>Ekonomi</span></button>
+      <button class="tool-btn" data-panel="religion" title="Din">🕊️<span>Din</span></button>
+      <button class="tool-btn" data-panel="formable" title="Kurulabilir Medeniyetler">👑<span>Formable</span></button>
+      <button class="tool-btn" data-panel="ranking"  title="Sıralama">📊<span>Sıralama</span></button>
+      <button class="tool-btn" data-panel="log"      title="Kayıtlar">📜<span>Kayıt</span></button>
+      <button class="tool-btn warn" id="btnSandbox"  title="Sandbox Editörü (F2)">🧪<span>Sandbox</span></button>
+      <button class="tool-btn danger" id="btnCheats" title="Hile Menüsü (F3)">💀<span>Hile</span></button>
+    </div>
+  </footer>
+
+  <!-- ══════════════ SANDBOX EDITOR ══════════════ -->
+  <div id="sandbox" class="editor" hidden>
+    <div class="ed-head">
+      <span class="ed-badge">SANDBOX</span>
+      <span class="ed-title">Dünya Editörü</span>
+      <div class="ed-head-actions">
+        <button class="icon-btn sm" id="sbUndo" title="Geri al (Ctrl+Z)">↶</button>
+        <button class="icon-btn sm" id="sbRedo" title="İleri al (Ctrl+Y)">↷</button>
+        <button class="icon-btn sm" id="sbClose" title="Kapat">✕</button>
+      </div>
+    </div>
+    <div class="ed-tabs" id="sbTabs"></div>
+    <div class="ed-body" id="sbBody"></div>
+    <div class="ed-foot" id="sbFoot"></div>
+  </div>
+
+  <!-- ══════════════ CHEAT MENU ══════════════ -->
+  <div id="cheats" class="editor cheat" hidden>
+    <div class="ed-head">
+      <span class="ed-badge danger">CHEATS</span>
+      <span class="ed-title">Hile Menüsü</span>
+      <div class="ed-head-actions">
+        <button class="icon-btn sm" id="chReset" title="Tüm hileleri sıfırla">⟲</button>
+        <button class="icon-btn sm" id="chClose" title="Kapat">✕</button>
+      </div>
+    </div>
+    <div class="ed-tabs" id="chTabs"></div>
+    <div class="ed-body" id="chBody"></div>
+    <div class="ed-foot">
+      <div class="console-wrap">
+        <span class="console-caret">&gt;</span>
+        <input id="chConsole" class="console" placeholder="konsol: yardım yazın (örn: gold 10000, annex all, tech military 12)" autocomplete="off" spellcheck="false">
+      </div>
+    </div>
+  </div>
+
+  <div id="cheatWatermark" class="watermark" hidden>HİLELER AKTİF</div>
+
+  <!-- ══════════════ MAIN MENU ══════════════ -->
+  <div id="menu" class="overlay">
+    <div class="menu-bg"></div>
+    <div class="menu-inner">
+      <div class="brand">
+        <div class="brand-mark">⚔</div>
+        <h1>AGE OF CIVILIZATIONS</h1>
+        <p class="brand-sub">Definitive HTML Edition · prosedürel dünya · sıra tabanlı büyük strateji</p>
+      </div>
+      <div id="menuStage"></div>
+    </div>
+    <div class="menu-foot">Age of History II'den ilham alan, sıfırdan yazılmış bağımsız bir HTML oyunu. Resmî oyunla bağlantısı yoktur.</div>
+  </div>
+
+  <!-- ══════════════ MODAL / TOASTS ══════════════ -->
+  <div id="modal" class="overlay dim" hidden><div class="modal-box" id="modalBox"></div></div>
+  <div id="toasts"></div>
+  <div id="loading" class="overlay dim" hidden>
+    <div class="loader">
+      <div class="spinner"></div>
+      <div class="loader-text" id="loaderText">Dünya oluşturuluyor…</div>
+      <div class="loader-bar"><i id="loaderBar"></i></div>
+    </div>
+  </div>
+
+</div>
+
+<script src="js/rng.js"></script>
+<script src="js/data.js"></script>
+<script src="js/mapgen.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/render.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/sandbox.js"></script>
+<script src="js/cheats.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
