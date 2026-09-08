@@ -16,6 +16,10 @@ xdg-open index.html         # veya dosyaya çift tıkla
 npx serve .                 # http://localhost:3000
 ```
 
+**Tek dosya sürümü:** `dist/age-of-civilizations.html` — CSS ve tüm JS içine gömülü,
+~229 KB, tek başına çalışır. Arkadaşına yollamak veya bir yere yüklemek için bunu kullan.
+Kaynak dosyaları değiştirdikten sonra `node build.js` ile yeniden üret.
+
 ---
 
 ## Ne var?
@@ -131,6 +135,8 @@ js/ui.js            HUD, il paneli, yan paneller, girdi, modal, bildirim
 js/sandbox.js       dünya editörü (fırça, il, ülke, ilişki, dünya, senaryo) + geri/ileri al
 js/cheats.js        hile menüsü + komut konsolu
 js/main.js          önyükleme, ana menü, dünya kurulumu, ülke seçimi, oyun sonu
+build.js            hepsini tek HTML dosyasına gömen derleyici
+dist/               tek dosyalık çıktı
 ```
 
 Hiçbir dış bağımlılık yok (yalnızca isteğe bağlı Google Fonts; çevrimdışıysa sistem fontlarına düşer).
