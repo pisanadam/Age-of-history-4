@@ -27,7 +27,7 @@ npx serve .                 # http://localhost:3000
 ```
 
 **Tek dosya sürümü:** `dist/age-of-civilizations.html` — CSS, tüm JS ve gerçek dünya verisi
-içine gömülü, ~510 KB, tek başına çalışır. Arkadaşına yollamak veya bir yere yüklemek için bunu kullan.
+içine gömülü, ~680 KB (gzip ~240 KB), tek başına çalışır. Arkadaşına yollamak veya bir yere yüklemek için bunu kullan.
 Kaynak dosyaları değiştirdikten sonra `node build.js` ile yeniden üret.
 
 ---
@@ -53,6 +53,10 @@ Kaynak dosyaları değiştirdikten sonra `node build.js` ile yeniden üret.
   dünya nüfusu ölçeğiyle gelir
 - Osmanlı'nın başkenti İstanbul, Roma'nınki Roma, SSCB'ninki Moskova — tanınmış devletlerin
   başkentleri ve renkleri elle ayarlanmıştır
+- **Gerçek bayraklar**: 251 bayrak gömülü. Modern ülkeler flag-icons'tan (MIT);
+  SSCB, Alman İmparatorluğu, Qing, Bizans, Kutsal Roma, Venedik, Papalık, Babür, Safevi,
+  Halifelik ve Roma vexillumu bu proje için çizildi. Hiç bayrağı olmamış oluşumlar
+  (avcı-toplayıcılar, arkeolojik kültürler) prosedürel bayrak alır
 - **Tarihsel kurulabilir medeniyetler**: veri setindeki her büyük devlet bir hedefe dönüşür —
   MÖ 500'de oynarken Roma İmparatorluğu'nu, 1279'da Osmanlı'yı kurabilirsin
 
@@ -132,6 +136,18 @@ win   reset   seed   clear
 
 ---
 
+## Mobil
+
+Telefon ve tablette tam oynanabilir:
+
+- **İki parmakla sıkıştır** → yakınlaş/uzaklaş · **iki parmakla sürükle** → kaydır
+- **Tek parmakla sürükle** → kaydır · **çift dokun** → yakınlaş · **dokun** → il seç
+- Paneller, sandbox ve hile menüsü alttan açılan **sayfa (bottom sheet)** olur; tutamaçlı,
+  tek elle erişilebilir
+- Alt bar tek satır halinde yatay kaydırılır, çentikli ekranlarda güvenli alan boşluğu bırakılır
+- Ordu rozetleri ve il adları, il ekranda yeterince yer kaplamıyorsa gizlenir; adlar
+  çakışma ızgarasıyla üst üste binmez
+
 ## Kısayollar
 
 | Tuş | İşlev |
@@ -158,6 +174,7 @@ asker miktarını kaydır → *Gönder* / *Saldır*.
 index.html          uygulama iskeleti
 css/style.css       tüm arayüz teması (koyu + altın, açık/koyu bağımsız, mobil uyumlu)
 js/rng.js           deterministik RNG (mulberry32) + sayı/renk yardımcıları
+js/flags.js         251 gerçek bayrak + ülke/dönem eşlemeleri (~43 KB gzip)
 js/world-data.js    paketlenmiş gerçek dünya: 3.301 il, 19 dönem sınırı (~240 KB)
 js/worldmap.js      paketi çözüp motorun harita yapısına dönüştürür
 js/realgame.js      dönem devletlerini kurar: renk, başkent, yönetim, din, tarihsel formable'lar
@@ -173,6 +190,7 @@ js/main.js          önyükleme, ana menü, dünya kurulumu, ülke seçimi, oyun
 build.js            hepsini tek HTML dosyasına gömen derleyici
 dist/               tek dosyalık çıktı
 tools/              gerçek dünya verisini üreten Python hattı (bkz. tools/README.md)
+tools/flags/        bayrak paketleyici (bkz. tools/flags/README.md)
 ATTRIBUTION.md      veri kaynakları ve lisanslar — okumadan dağıtmayın
 ```
 
@@ -185,7 +203,7 @@ Chromium'da 1600×900, `deviceScaleFactor=1` ile ölçülmüştür:
 
 | Harita | İl | Kurulum | 5 tur | FPS (uzak → yakın) |
 |---|---|---|---|---|
-| Gerçek Dünya | 3.701 | ~0,9 s | ~200 ms | 61 · 59 · 49 · 51 · 57 |
+| Gerçek Dünya | 3.701 | ~0,9 s | ~200 ms | 61 her seviyede |
 | Prosedürel Normal | 1.026 | ~390 ms | ~66 ms | 61 her seviyede |
 | Prosedürel Devasa | 2.964 | ~815 ms | ~85 ms | 61 her seviyede |
 

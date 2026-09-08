@@ -158,7 +158,33 @@ AOH.Game = (function () {
     return { kind: rng.pick(kinds), a: col, b: sec, c: acc };
   }
 
+  const _flagURL = {};
+  function flagURL(code) {
+    if (_flagURL[code] !== undefined) return _flagURL[code];
+    const svg = AOH.FLAGS && AOH.FLAGS.svg[code];
+    // single quotes: this string is interpolated into style="..." attributes
+    return _flagURL[code] = svg
+      ? "center/100% 100% no-repeat url('data:image/svg+xml," +
+        encodeURIComponent(svg).replace(/'/g, '%27') + "')"
+      : null;
+  }
+  /* Resolve a real flag for a state: period standards first, then the default. */
+  function flagFor(name, year) {
+    const F = AOH.FLAGS; if (!F || !name) return null;
+    const e = F.era[name];
+    if (e && year >= e[1] && year <= e[2] && F.svg[e[0]]) return { code: e[0] };
+    const c = F.byName[name];
+    return c && F.svg[c] ? { code: c } : null;
+  }
+  function flagByA3(a3) {
+    const F = AOH.FLAGS; if (!F || !a3) return null;
+    const c = F.a3[String(a3).toUpperCase()];
+    return c && F.svg[c] ? { code: c } : null;
+  }
+
   function flagCSS(f) {
+    if (!f) return '#4a5666';
+    if (f.code) { const u = flagURL(f.code); if (u) return u; }
     const { a, b, c } = f;
     switch (f.kind) {
       case 'bars-h': return `linear-gradient(180deg,${a} 50%,${b} 50%)`;
@@ -647,7 +673,7 @@ AOH.Game = (function () {
     canMove, moveTroops, battle, recruit, build, techCost, investTech, freeTroops,
     declareWar, makePeace, setAlly, gift, vassalize, annexAll, evalOffer,
     buildFormables, formableProgress, canForm, form,
-    endTurn, checkVictory, worldShare, makeFlag, flagCSS,
+    endTurn, checkVictory, worldShare, makeFlag, flagCSS, flagFor, flagByA3, flagURL,
     serialize, deserialize
   };
 })();

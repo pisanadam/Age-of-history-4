@@ -345,8 +345,19 @@ AOH.Render = (function () {
     path.closePath();
   }
 
+  /* coarse occupancy grid so badges and province names stop stacking on each other */
+  const OCC_W = 52, OCC_H = 13;
+  function occTake(occ, sx, sy, w) {
+    const x0 = Math.floor((sx - w / 2) / OCC_W), x1 = Math.floor((sx + w / 2) / OCC_W);
+    const y = Math.floor(sy / OCC_H);
+    for (let x = x0; x <= x1; x++) if (occ.has(x * 4096 + y)) return false;
+    for (let x = x0; x <= x1; x++) occ.add(x * 4096 + y);
+    return true;
+  }
+
   function drawLabels(visible) {
     const G = g().G, z = cam.z;
+    const occ = new Set();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
 
     /* army badges — batched: one fill for every pill, one stroke per owner colour */
@@ -363,6 +374,8 @@ AOH.Render = (function () {
       for (let i = 0; i < visible.length; i++) {
         const p = visible[i];
         if (p.sea || p.troops <= 0) continue;
+        // a badge wider than the province it labels just buries the map
+        if ((p.bbox[2] - p.bbox[0]) * z < 30 || (p.bbox[3] - p.bbox[1]) * z < 17) continue;
         const sx = (p.cx - cam.x) * z + cw / 2, sy = (p.cy - cam.y) * z + ch / 2;
         if (sx < -40 || sy < -24 || sx > cw + 40 || sy > ch + 24) continue;
         cand.push(p);
@@ -373,6 +386,7 @@ AOH.Render = (function () {
         const sx = (p.cx - cam.x) * z + cw / 2, sy = (p.cy - cam.y) * z + ch / 2;
         const label = U.fmtShort(p.troops);
         const w = textW(label) + size * 1.5;
+        occTake(occ, sx, sy, w);
         pill(body, sx - w / 2, sy - h / 2, w, h, h / 2);
         const col = p.owner >= 0 ? g().C(p.owner).col : '#7b8794';
         let grp = byCol.get(col);
@@ -392,14 +406,18 @@ AOH.Render = (function () {
 
     /* province names at high zoom */
     if (z > cam.minZ * 3.6) {
-      ctx.font = '600 10.5px Inter, sans-serif';
+      const nf = '600 10.5px Inter, sans-serif';
+      if (nf !== widthFont) { widthCache.clear(); widthFont = nf; }
+      ctx.font = nf;
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.72)';
       const shown = [];
       for (let i = 0; i < visible.length; i++) {
         const p = visible[i];
         if (p.sea || p.area < 12) continue;
+        if ((p.bbox[2] - p.bbox[0]) * z < 46) continue;
         const sx = (p.cx - cam.x) * z + cw / 2, sy = (p.cy - cam.y) * z + ch / 2 + (p.troops > 0 ? 16 : 0);
         if (sx < 0 || sy < 0 || sx > cw || sy > ch) continue;
+        if (!occTake(occ, sx, sy, textW(p.name))) continue;
         ctx.strokeText(p.name, sx, sy);
         shown.push(p.name, sx, sy);
       }

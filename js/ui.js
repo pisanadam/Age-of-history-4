@@ -35,31 +35,87 @@ AOH.UI = (function () {
   /* ══════════ canvas input ══════════ */
   function bindCanvas() {
     const cv = document.getElementById('map');
+    const pts = new Map();                       // every pointer currently down
     let dragging = false, moved = false, lx = 0, ly = 0, downT = 0;
-    let pinch = null;
+    let pinchDist = 0, pinchX = 0, pinchY = 0;
+    let lastTapT = 0, lastTapX = 0, lastTapY = 0;
+    const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const touch = e => e.pointerType === 'touch' || e.pointerType === 'pen';
 
     cv.addEventListener('pointerdown', e => {
-      if (e.button === 1 || e.button === 2) { dragging = true; }
-      else dragging = true;
-      moved = false; lx = e.clientX; ly = e.clientY; downT = performance.now();
-      cv.setPointerCapture(e.pointerId);
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { cv.setPointerCapture(e.pointerId); } catch (err) { /* capture is best effort */ }
+
+      if (pts.size === 2) {                      // second finger: start a pinch
+        const [a, b] = [...pts.values()];
+        pinchDist = gap(a, b);
+        pinchX = (a.x + b.x) / 2; pinchY = (a.y + b.y) / 2;
+        dragging = false; moved = true;          // a pinch must never end in a tap
+        el.mapTip.hidden = true;
+        return;
+      }
+      if (pts.size > 2) return;
+
+      dragging = true; moved = false;
+      lx = e.clientX; ly = e.clientY; downT = performance.now();
       cv.classList.add('dragging');
       if (AOH.Sandbox.painting() && e.button === 0) { dragging = false; AOH.Sandbox.paintAt(e.clientX, e.clientY); }
     });
+
     cv.addEventListener('pointermove', e => {
-      if (AOH.Sandbox.painting() && e.buttons === 1) { AOH.Sandbox.paintAt(e.clientX, e.clientY); hover(e); return; }
-      if (dragging && e.buttons) {
+      if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+      if (pts.size >= 2) {                       // pinch to zoom, drag the midpoint to pan
+        const [a, b] = [...pts.values()];
+        const d = gap(a, b), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        if (pinchDist > 4 && d > 4) AOH.Render.zoomAt(mx, my, d / pinchDist);
+        AOH.Render.pan(mx - pinchX, my - pinchY);
+        pinchDist = d; pinchX = mx; pinchY = my;
+        moved = true;
+        return;
+      }
+      if (AOH.Sandbox.painting() && pts.has(e.pointerId)) { AOH.Sandbox.paintAt(e.clientX, e.clientY); return; }
+      if (dragging && pts.has(e.pointerId)) {
         const dx = e.clientX - lx, dy = e.clientY - ly;
-        if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+        if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
         AOH.Render.pan(dx, dy); lx = e.clientX; ly = e.clientY;
       }
-      hover(e);
+      if (!touch(e)) hover(e);
     });
-    cv.addEventListener('pointerup', e => {
-      cv.classList.remove('dragging');
+
+    const release = e => {
+      pts.delete(e.pointerId);
       AOH.Sandbox.endStroke();
-      if (dragging && !moved && performance.now() - downT < 600) click(e);
+      if (pts.size < 2) pinchDist = 0;
+      if (pts.size === 1) {                      // lifted one finger: carry on panning with the other
+        const p0 = [...pts.values()][0];
+        lx = p0.x; ly = p0.y; dragging = true; moved = true;
+        return;
+      }
+      if (pts.size) return;
+      cv.classList.remove('dragging');
+      const wasTap = dragging && !moved && performance.now() - downT < 600;
       dragging = false;
+      if (!wasTap) return;
+      if (touch(e)) {
+        // double tap zooms in, the way every other map does
+        const now = performance.now();
+        if (now - lastTapT < 320 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 32) {
+          AOH.Render.zoomAt(e.clientX, e.clientY, 1.9);
+          lastTapT = 0;
+          return;
+        }
+        lastTapT = now; lastTapX = e.clientX; lastTapY = e.clientY;
+        el.mapTip.hidden = true;
+      }
+      click(e);
+    };
+    cv.addEventListener('pointerup', release);
+    cv.addEventListener('pointercancel', e => {
+      pts.delete(e.pointerId);
+      AOH.Sandbox.endStroke();
+      if (pts.size < 2) pinchDist = 0;
+      if (!pts.size) { dragging = false; cv.classList.remove('dragging'); }
     });
     cv.addEventListener('pointerleave', () => { el.mapTip.hidden = true; g().G.hovered = -1; AOH.Render.redraw(); });
     cv.addEventListener('wheel', e => {

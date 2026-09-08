@@ -16,7 +16,23 @@ tabloyu üretir.
 atıf zorunlu değildir ama burada teşekkürle belirtiyoruz.
 <https://www.naturalearthdata.com/> · <https://github.com/nvkelso/natural-earth-vector>
 
-## 2. historical-basemaps — dönem sınırları
+## 2. flag-icons — gerçek bayraklar
+
+Modern ülke bayrakları [lipis/flag-icons](https://github.com/lipis/flag-icons) deposundan
+alınmıştır. **Lisans: MIT** — kullanımı serbest, telif notunu korumak yeterli.
+
+SVG'ler oyuna gömülmeden önce küçültülür; armalar gibi çok karmaşık çizimler atılır
+(bayrağın zemini ve şerit düzeni korunur). Zemini de kaybolan ~25 bayrak
+`tools/flags/custom.py` içinde elle yeniden çizilmiştir.
+
+ISO kodu olmayan tarihsel sancaklar (SSCB, Alman İmparatorluğu, Qing, Bizans, Kutsal Roma,
+Venedik, Papalık, Babür, Safevi, Halifelik, Roma vexillumu, Fransa'nın kraliyet zambakları)
+tamamen bu proje için çizilmiştir; tarihsel birer **yorumdur**, kesin rekonstrüksiyon değildir.
+
+Hiç bayrağı olmamış oluşumlar (avcı-toplayıcı gruplar, Moğol İmparatorluğu, arkeolojik
+kültürler) için oyun kendi prosedürel bayrağını üretir.
+
+## 3. historical-basemaps — dönem sınırları
 
 19 tarihsel dönemin (MÖ 2000 → 2010) devlet sınırları
 [aourednik/historical-basemaps](https://github.com/aourednik/historical-basemaps)

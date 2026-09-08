@@ -170,7 +170,7 @@ AOH.RealGame = (function () {
         research: { admin: 0, economy: 0, military: 0, naval: 0 },
         stability: 50, warExh: 0, provinces: [], score: 0,
         income: 0, upkeep: 0, manpower: 0, formed: [],
-        flag: g().makeFlag(rng, col), title: ''
+        flag: g().flagFor(raw, E.year) || g().makeFlag(rng, col), title: ''
       };
       G.countries.push(c);
       for (const pid of pids) g().setOwner(pid, c.id);

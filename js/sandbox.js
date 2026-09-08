@@ -277,6 +277,26 @@ AOH.Sandbox = (function () {
       </div>`;
   }
 
+  /* every real flag we ship, labelled with its country where we know one */
+  let _flagOpts = null;
+  function flagOptions(sel) {
+    if (!_flagOpts) {
+      const F = AOH.FLAGS;
+      if (!F) { _flagOpts = []; }
+      else {
+        const label = {};
+        const W = AOH.WORLD;
+        if (W) for (const c of W.countries) { const a = F.a3[(c.a3 || '').toUpperCase()]; if (a) label[a] = c.n; }
+        for (const n in F.byName) { const c = F.byName[n]; if (!label[c]) label[c] = n; }
+        for (const n in F.era) { const c = F.era[n][0]; if (!label[c]) label[c] = n; }
+        _flagOpts = Object.keys(F.svg).map(c => [c, label[c] || c.toUpperCase()])
+          .sort((a, b) => a[1].localeCompare(b[1], 'tr'));
+      }
+    }
+    return _flagOpts.map(([c, n]) =>
+      `<option value="${c}" ${sel === c ? 'selected' : ''}>${U.esc(n)} (${c})</option>`).join('');
+  }
+
   function tabCountry() {
     const list = g().G.countries;
     const c = list[S.editCountry] || list[0];
@@ -288,6 +308,11 @@ AOH.Sandbox = (function () {
         <div class="grow"><b>${U.esc(c.name)}</b><div class="muted tiny">${c.provinces.length} il · ${c.alive ? 'aktif' : 'yıkılmış'}</div></div>
         <button class="btn tiny" id="ecFlag">🎲 Bayrak</button>
       </div>
+      <div class="field"><label>Gerçek bayrak</label>
+        <select class="inp" id="ecFlagPick">
+          <option value="">— üretilmiş bayrak —</option>
+          ${flagOptions(c.flag && c.flag.code)}
+        </select></div>
       <div class="grid2">
         <div class="field"><label>Ad</label><input class="inp" id="ecName" value="${U.esc(c.name)}"></div>
         <div class="field"><label>Renk</label><input type="color" class="inp" id="ecCol" value="${c.col}"></div>
@@ -496,6 +521,11 @@ AOH.Sandbox = (function () {
           r.oninput = () => { c.tech[r.dataset.tech] = +r.value; o.textContent = r.value; g().computeAll(); AOH.UI.refresh(); };
         });
         const fl = B.querySelector('#ecFlag'); if (fl) fl.onclick = () => edit(() => { c.flag = g().makeFlag(g().G.rng, c.col); render(); });
+        const fp = B.querySelector('#ecFlagPick');
+        if (fp) fp.onchange = () => edit(() => {
+          c.flag = fp.value ? { code: fp.value } : g().makeFlag(g().G.rng, c.col);
+          render();
+        });
         const pl = B.querySelector('#ecPlay'); if (pl) pl.onclick = () => {
           g().G.countries.forEach(x => x.ai = true);
           g().G.playerId = c.id; c.ai = false; AOH.UI.toast('Artık ' + c.name + ' oynuyorsun', 'good'); AOH.UI.refresh(); render();

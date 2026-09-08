@@ -20,6 +20,7 @@
 html,body{height:100%}
 body{
   margin:0;background:var(--bg);color:var(--ink);
+  -webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;overscroll-behavior:none;
   font-family:var(--f-ui);font-size:13px;line-height:1.45;
   overflow:hidden;-webkit-user-select:none;user-select:none;
   -webkit-font-smoothing:antialiased;
@@ -353,15 +354,83 @@ input[type=range]{width:100%;accent-color:var(--gold);cursor:pointer;height:20px
 .battle .side.win{border-color:var(--ok);background:rgba(79,191,131,.1)}
 .battle .side.lose{border-color:var(--bad);background:rgba(224,92,92,.1);opacity:.75}
 
-/* responsive */
+/* ─────────── responsive ─────────── */
 @media(max-width:1180px){
   .tb-stats .stat:nth-child(n+5){display:none}
   .panel{width:290px} .panel.right{width:308px}
 }
+
+/* tablets and phones: panels become bottom sheets you can thumb through */
 @media(max-width:860px){
+  :root{--r:14px}
+  #topbar{height:50px;gap:8px;padding:0 8px;padding-top:env(safe-area-inset-top)}
   .tb-stats{display:none}
-  .panel{top:60px;bottom:74px;width:calc(100% - 20px);max-width:340px}
-  .editor{width:calc(100% - 20px);max-width:392px}
-  .tool-btn span{display:none} .tool-btn{min-width:44px;height:44px}
-  #bottombar{height:60px}
+  .tb-left{min-width:0;flex:1}
+  .tb-cname{font-size:14px;max-width:42vw}
+  .tb-year{font-size:15px}
+  .gold-btn{padding:8px 12px;font-size:12px}
+  .gold-btn kbd{display:none}
+
+  .panel,.editor{
+    top:auto;left:0;right:0;bottom:0;width:auto;max-width:none;
+    max-height:58vh;border-radius:16px 16px 0 0;border-bottom:0;
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  .panel{bottom:56px;max-height:52vh}
+  #provPanel{z-index:26} #sidePanel{z-index:27}
+  #sandbox{z-index:45} #cheats{z-index:46;left:0}
+  /* an open editor takes the sheet over; the game panels would only stack behind it */
+  body.sandbox-open .panel,body.cheats-open .panel{display:none}
+  .panel-head,.ed-head{padding:11px 12px}
+  .panel-head::before,.ed-head::before{
+    content:'';position:absolute;top:5px;left:50%;transform:translateX(-50%);
+    width:36px;height:4px;border-radius:3px;background:rgba(255,255,255,.18)}
+  .panel-head,.ed-head{position:relative}
+  .icon-btn.sm{width:32px;height:32px;font-size:14px}
+
+  /* one scrollable row: two independently scrolling groups collide on a phone */
+  #bottombar{height:56px;padding:0 6px;padding-bottom:env(safe-area-inset-bottom);
+    overflow-x:auto;overflow-y:hidden;gap:5px;scrollbar-width:none}
+  #bottombar::-webkit-scrollbar{display:none}
+  .bb-spacer{display:none}
+  .bb-group{overflow:visible;flex:none}
+  .bb-group:last-of-type{border-left:1px solid var(--line);padding-left:7px;margin-left:2px}
+  .tool-btn span{display:none}
+  .tool-btn{min-width:44px;height:44px;font-size:18px}
+  .mm-btn{height:40px;padding:0 12px}
+  .btn.tiny{padding:7px 11px;font-size:12px}
+  .tgb{padding:12px 4px}
+  .toggle{padding:10px}
+  .list-row{padding:9px 7px}
+  .cp{padding:10px}
+  .map-tip{display:none}
+  .watermark{bottom:64px;font-size:10px;letter-spacing:2px}
+  .mm-cards{grid-template-columns:1fr!important}
+  .menu-inner{width:94vw;max-height:92vh}
+  .brand h1{letter-spacing:3px}
+  .brand-mark{font-size:26px}
+  .menu-foot{display:none}
+  .grid3{grid-template-columns:repeat(2,1fr)}
+  .modal-box{width:94vw;max-height:80vh}
+  .mb-foot{flex-wrap:wrap}
+  .mb-foot .btn,.mb-foot .gold-btn{flex:1;min-width:120px;text-align:center}
+}
+
+@media(max-width:560px){
+  #topbar{height:46px}
+  .tb-cideo{display:none}
+  .flag-chip{width:30px;height:21px}
+  .panel,.editor{max-height:62vh}
+  .panel{max-height:56vh}
+  .scen{padding:10px}
+  .opt-grid,.grid2{grid-template-columns:1fr}
+  .tools-grid{grid-template-columns:repeat(4,1fr)}
+}
+
+/* landscape phones are short: keep the sheets from eating the map */
+@media(max-height:520px){
+  .panel,.editor{max-height:76vh}
+  #topbar{height:44px}
+  #bottombar{height:50px}
+  .tool-btn{height:40px;min-width:40px}
 }
