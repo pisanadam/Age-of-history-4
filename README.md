@@ -3,10 +3,20 @@
 **Age of History II: Definitive Edition**'dan ilham alan, sıfırdan yazılmış, tarayıcıda çalışan
 sıra tabanlı büyük strateji oyunu. Kurulum yok, derleme yok, bağımlılık yok — `index.html`'i aç, oyna.
 
+İki dünya modu var:
+
+* **🌍 Gerçek Dünya** — dünyanın gerçek kıyıları, **3.301 gerçek il** (Türkiye'nin 80 ili
+  Türkçe adlarıyla) ve **19 tarihsel dönem**; sınırlar MÖ 2000'den 2010'a kadar o çağın
+  gerçek haritasından geliyor. Roma MS 100'de Akdeniz'i çeviriyor, Moğollar 1279'da
+  Kore'den Macaristan'a uzanıyor, Osmanlı 1600'de üç kıtada.
+* **🎲 Prosedürel Dünya** — her seferinde sıfırdan üretilen hayalî bir gezegen; tohum,
+  boyut, kara oranı ve kıta sayısı senin elinde.
+
 > ⚠️ Bu bağımsız bir projedir. Resmî Age of History II / Definitive Edition ile bir bağlantısı yoktur.
 > Orijinal oyunun haritası, sanat varlıkları, bayrakları ve kodu telifli olduğu için burada
-> **hiçbiri kullanılmamıştır** — dünya, iller, ülkeler, isimler ve bayraklar her oyunda
-> prosedürel olarak üretilir.
+> **hiçbiri kullanılmamıştır**. Gerçek dünya haritası açık veri setlerinden türetilmiştir;
+> kaynaklar ve **lisans uyarısı için [`ATTRIBUTION.md`](ATTRIBUTION.md) dosyasını mutlaka okuyun**
+> (dönem sınırları GPL-3.0 lisanslı bir veri setinden gelir).
 
 ```
 git clone <repo> && cd Age-of-history-4
@@ -16,15 +26,37 @@ xdg-open index.html         # veya dosyaya çift tıkla
 npx serve .                 # http://localhost:3000
 ```
 
-**Tek dosya sürümü:** `dist/age-of-civilizations.html` — CSS ve tüm JS içine gömülü,
-~229 KB, tek başına çalışır. Arkadaşına yollamak veya bir yere yüklemek için bunu kullan.
+**Tek dosya sürümü:** `dist/age-of-civilizations.html` — CSS, tüm JS ve gerçek dünya verisi
+içine gömülü, ~510 KB, tek başına çalışır. Arkadaşına yollamak veya bir yere yüklemek için bunu kullan.
 Kaynak dosyaları değiştirdikten sonra `node build.js` ile yeniden üret.
 
 ---
 
 ## Ne var?
 
-### 🌍 Prosedürel dünya
+### 🌍 Gerçek dünya haritası
+- **3.301 il**, Natural Earth idari birimlerinden rasterleştirilmiş; her ilin gerçek adı var
+  (`name_tr` alanı sayesinde Türkçe: İstanbul, Ağrı, Şırnak, Hakkâri…)
+- **251 ülke**, gerçek nüfus tahminleri ve BM alt bölgeleri
+- Arazi tipleri gerçek coğrafyadan: Himalayalar dağ, Sahra çöl, Sibirya tundra
+- **19 tarihsel dönem**, sınırlar `historical-basemaps` veri setinden çoğunluk oyuyla atanır:
+
+  | | | | |
+  |---|---|---|---|
+  | MÖ 2000 Tunç Çağı | MÖ 1000 Demir Çağı | MÖ 500 Pers | MÖ 323 İskender |
+  | MS 100 Roma'nın Zirvesi | 500 Kavimler Göçü | 1000 Orta Çağ | 1279 Moğollar |
+  | 1492 Keşifler | 1600 Barut İmparatorlukları | 1715 Mutlakiyet | 1815 Napolyon Sonrası |
+  | 1880 Sömürge | 1914 Büyük Savaş | 1938 II. Dünya Savaşı Öncesi | 1945 Soğuk Savaş |
+  | 1960 Dekolonizasyon | 1994 Yeni Düzen | 2010 Günümüz | |
+
+- Her dönem kendi teknoloji seviyesi, tur uzunluğu (MÖ 2000'de 25 yıl, 1914'te 1 yıl) ve
+  dünya nüfusu ölçeğiyle gelir
+- Osmanlı'nın başkenti İstanbul, Roma'nınki Roma, SSCB'ninki Moskova — tanınmış devletlerin
+  başkentleri ve renkleri elle ayarlanmıştır
+- **Tarihsel kurulabilir medeniyetler**: veri setindeki her büyük devlet bir hedefe dönüşür —
+  MÖ 500'de oynarken Roma İmparatorluğu'nu, 1279'da Osmanlı'yı kurabilirsin
+
+### 🎲 Prosedürel dünya
 - fBm gürültü + kıta maskesi ile yükseklik haritası, hedef kara oranına göre deniz seviyesi
 - Ağırlıklı bölge büyütmesiyle organik **il** sınırları; köşe yumuşatma (Chaikin) ile el çizimi görünüm
 - Kara/deniz illeri, komşuluk grafiği, kıyı tespiti
@@ -126,6 +158,9 @@ asker miktarını kaydır → *Gönder* / *Saldır*.
 index.html          uygulama iskeleti
 css/style.css       tüm arayüz teması (koyu + altın, açık/koyu bağımsız, mobil uyumlu)
 js/rng.js           deterministik RNG (mulberry32) + sayı/renk yardımcıları
+js/world-data.js    paketlenmiş gerçek dünya: 3.301 il, 19 dönem sınırı (~240 KB)
+js/worldmap.js      paketi çözüp motorun harita yapısına dönüştürür
+js/realgame.js      dönem devletlerini kurar: renk, başkent, yönetim, din, tarihsel formable'lar
 js/data.js          arazi, din, ideoloji, kaynak, yapı, teknoloji, senaryo tabloları + isim üretici
 js/mapgen.js        gürültü, kıta maskesi, il büyütmesi, sınır izleme (marching-edge), Chaikin, k-means
 js/game.js          durum, ekonomi, savaş, diplomasi, teknoloji, formable, tur döngüsü, kayıt/yükleme
@@ -137,6 +172,8 @@ js/cheats.js        hile menüsü + komut konsolu
 js/main.js          önyükleme, ana menü, dünya kurulumu, ülke seçimi, oyun sonu
 build.js            hepsini tek HTML dosyasına gömen derleyici
 dist/               tek dosyalık çıktı
+tools/              gerçek dünya verisini üreten Python hattı (bkz. tools/README.md)
+ATTRIBUTION.md      veri kaynakları ve lisanslar — okumadan dağıtmayın
 ```
 
 Hiçbir dış bağımlılık yok (yalnızca isteğe bağlı Google Fonts; çevrimdışıysa sistem fontlarına düşer).
@@ -146,16 +183,21 @@ Tüm dosyalar klasik `<script>` olarak yüklenir, bu yüzden `file://` üzerinde
 
 Chromium'da 1600×900, `deviceScaleFactor=1` ile ölçülmüştür:
 
-| Harita | İl | Üretim | 5 tur | Uzak FPS | Yakın FPS |
-|---|---|---|---|---|---|
-| Normal | 1.026 | ~390 ms | ~66 ms | 61 | 43–61 |
-| Büyük | 1.824 | ~490 ms | ~58 ms | 61 | 55+ |
-| Devasa | 2.964 | ~815 ms | ~85 ms | 61 | 26–55 |
+| Harita | İl | Kurulum | 5 tur | FPS (uzak → yakın) |
+|---|---|---|---|---|
+| Gerçek Dünya | 3.701 | ~0,9 s | ~200 ms | 61 · 59 · 49 · 51 · 57 |
+| Prosedürel Normal | 1.026 | ~390 ms | ~66 ms | 61 her seviyede |
+| Prosedürel Devasa | 2.964 | ~815 ms | ~85 ms | 61 her seviyede |
 
-Uzak plandaki kareler dünyanın önbelleğe alınmış rasterinden çizilir; yakınlaşınca görünür iller
-doğrudan çizilir. Ordu rozetleri sahip rengine göre gruplanıp tek `Path2D` ile toplu çizilir.
+Her kare, görünen alanı + %45 pay kapsayan önbelleğe alınmış bir rasterden tek `drawImage`
+ile çizilir; kaydırma ve yakınlaştırma binlerce il yolunu yeniden çizmez. Ordu rozetleri
+sahip rengine göre gruplanıp toplu `Path2D` ile basılır ve 420 ile sınırlanır.
 
 ## Lisans
 
-Kod bu depo altında serbestçe kullanılabilir. Age of History™ ve Age of History II™ adları
-Łukasz Jakowski Games'e aittir; bu proje onlarla ilişkili değildir.
+Kod bu depo altında serbestçe kullanılabilir. **Ancak gerçek dünya dönem sınırları GPL-3.0
+lisanslı bir veri setinden türetilmiştir** — dağıtmadan önce [`ATTRIBUTION.md`](ATTRIBUTION.md)
+dosyasındaki uyarıyı okuyun; orada bu modu kaldırma seçeneği de anlatılıyor.
+
+Age of History™ ve Age of History II™ adları Łukasz Jakowski Games'e aittir; bu proje
+onlarla ilişkili değildir.

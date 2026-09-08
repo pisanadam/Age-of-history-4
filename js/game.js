@@ -3,7 +3,7 @@ AOH.Game = (function () {
   const U = AOH.util, D = AOH.D;
 
   const G = {
-    map: null, provinces: [], countries: [], regions: [],
+    map: null, provinces: [], countries: [], regions: [], realWorld: false, era: null,
     playerId: -1, year: 0, turn: 1, ypt: 5, scenario: null,
     log: [], selected: -1, hovered: -1, mapMode: 'political',
     over: false, seed: 0, rng: null,
@@ -52,7 +52,7 @@ AOH.Game = (function () {
     G.map = map; G.provinces = map.provinces; G.regions = map.regions;
     G.rng = AOH.RNG(seed ^ 0x9e3779b9);
     G.scenario = scen; G.year = scen.year; G.ypt = scen.ypt; G.turn = 1;
-    G.countries = []; G.log = []; G.over = false; G.selected = -1;
+    G.countries = []; G.log = []; G.over = false; G.selected = -1; G.realWorld = false;
     for (const k in REL) delete REL[k];
     G.stats = { battles: 0, conquered: 0, warsDeclared: 0 };
 
@@ -497,7 +497,12 @@ AOH.Game = (function () {
     for (const pid of f.provinces) if (P(pid).owner === c.id) have++;
     return have;
   }
-  function canForm(c, f) { return c.formed.indexOf(f.id) < 0 && formableProgress(c, f) >= f.need; }
+  function canForm(c, f) {
+    if (c.formed.indexOf(f.id) >= 0) return false;
+    // a formable has to be a meaningful share of you, not a small province set you happen to hold
+    if (f.minShare && f.provinces.length < c.provinces.length * f.minShare) return false;
+    return formableProgress(c, f) >= f.need;
+  }
   function form(cid, fid) {
     const c = C(cid), f = G.formables.find(x => x.id === fid);
     if (!f || !canForm(c, f)) return false;
@@ -593,9 +598,9 @@ AOH.Game = (function () {
   /* ══════════ save / load ══════════ */
   function serialize() {
     return JSON.stringify({
-      v: 2, seed: G.seed, year: G.year, turn: G.turn, ypt: G.ypt,
+      v: 3, seed: G.seed, year: G.year, turn: G.turn, ypt: G.ypt,
       scenario: G.scenario.id, playerId: G.playerId, cheats: G.cheats,
-      mapOpt: G.mapOpt,
+      mapOpt: G.mapOpt, real: !!G.realWorld, era: G.realWorld ? G.scenario.id.split(':')[1] : null,
       countries: G.countries.map(c => ({
         id: c.id, name: c.name, col: c.col, alive: c.alive, ai: c.ai, gold: Math.round(c.gold),
         ideology: c.ideology, religion: c.religion, personality: c.personality,
@@ -603,14 +608,19 @@ AOH.Game = (function () {
         capital: c.capital, formed: c.formed, flag: c.flag, title: c.title
       })),
       rel: REL,
-      prov: G.provinces.map(p => [p.owner, p.troops, p.fort, p.dev, p.pop, p.religion,
-        p.unrest, p.buildings.join('|'), p.terrain, p.resource, p.name])
+      // on the real map names/terrain/resources are rebuilt from the shipped dataset
+      prov: G.realWorld
+        ? G.provinces.map(p => [p.owner, p.troops, p.fort, p.dev, p.pop, p.religion,
+            p.unrest, p.buildings.length ? p.buildings.join('|') : 0])
+        : G.provinces.map(p => [p.owner, p.troops, p.fort, p.dev, p.pop, p.religion,
+            p.unrest, p.buildings.join('|'), p.terrain, p.resource, p.name])
     });
   }
   function deserialize(json, onProgress) {
     const s = JSON.parse(json);
     G.mapOpt = s.mapOpt || {};
-    newGame(Object.assign({}, G.mapOpt, { seed: s.seed, scenario: s.scenario, countries: 0 }), onProgress);
+    if (s.real) AOH.RealGame.start({ era: s.era, seed: s.seed }, onProgress);
+    else newGame(Object.assign({}, G.mapOpt, { seed: s.seed, scenario: s.scenario, countries: 0 }), onProgress);
     G.countries = s.countries.map(c => Object.assign({ provinces: [], score: 0, income: 0, upkeep: 0, manpower: 0 }, c));
     for (const k in REL) delete REL[k];
     Object.assign(REL, s.rel);
@@ -618,14 +628,14 @@ AOH.Game = (function () {
       const p = G.provinces[i]; if (!p) return;
       p.owner = -1;
       p.troops = d[1]; p.fort = d[2]; p.dev = d[3]; p.pop = d[4]; p.religion = d[5];
-      p.unrest = d[6]; p.buildings = d[7] ? d[7].split('|') : []; p.terrain = d[8];
-      p.resource = d[9]; p.name = d[10];
+      p.unrest = d[6]; p.buildings = d[7] ? String(d[7]).split('|') : [];
+      if (!s.real) { p.terrain = d[8]; p.resource = d[9]; p.name = d[10]; }
       if (d[0] >= 0) setOwner(i, d[0]);
     });
     G.countries.forEach(c => { if (c.capital >= 0 && G.provinces[c.capital] && G.provinces[c.capital].owner === c.id) {} });
     G.year = s.year; G.turn = s.turn; G.ypt = s.ypt; G.playerId = s.playerId;
     Object.assign(G.cheats, s.cheats || {});
-    buildFormables(G.rng);
+    if (s.real) AOH.RealGame.buildHistoricalFormables(); else buildFormables(G.rng);
     computeAll();
     AOH.Render && AOH.Render.markDirty();
   }

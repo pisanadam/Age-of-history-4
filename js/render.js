@@ -5,6 +5,7 @@ AOH.Render = (function () {
   const cam = { x: 0, y: 0, z: 1, minZ: .2, maxZ: 9 };
   let needsDraw = true, ownerDirty = true, lastOutline = 0, gen = 0;
   let buf = null, bctx = null, bufScale = 0, bufGen = -1, bufMode = '', bufPlayer = -2, bufDpr = 0;
+  let bufRect = null;
   const colCache = new Map(); let colGen = -1;
   const outlines = new Map();          // countryId -> Path2D
   let highlight = null;                // {provs:Set, col}
@@ -22,7 +23,7 @@ AOH.Render = (function () {
     cw = cv.clientWidth; ch = cv.clientHeight;
     cv.width = Math.max(1, Math.round(cw * dpr));
     cv.height = Math.max(1, Math.round(ch * dpr));
-    bufGen = -1; needsDraw = true;
+    bufGen = -1; bufRect = null; needsDraw = true;
   }
   function markDirty() { gen++; ownerDirty = true; needsDraw = true; }
   function redraw() { needsDraw = true; }
@@ -66,7 +67,7 @@ AOH.Render = (function () {
   }
 
   /* ── map-mode colours ── */
-  const NEUTRAL = '#5d6a72', SEA = '#152535', SEA2 = '#0f1d2a';
+  const NEUTRAL = '#59656d', SEA = '#132433', SEA2 = '#0f1d2a';
   function provColor(p) {
     const G = g().G, mode = G.mapMode;
     if (p.sea) return mode === 'terrain' ? '#1b3247' : SEA;
@@ -137,9 +138,7 @@ AOH.Render = (function () {
      `list` is the province set to draw; `z` is the effective scale used for line widths. */
   function drawWorld(c, list, z, withShadow) {
     const G = g().G, m = G.map;
-    const grad = c.createLinearGradient(0, 0, 0, m.H);
-    grad.addColorStop(0, SEA2); grad.addColorStop(.5, SEA); grad.addColorStop(1, SEA2);
-    c.fillStyle = grad;
+    c.fillStyle = SEA;
     c.fillRect(-m.W * .25, -m.H * .25, m.W * 1.5, m.H * 1.5);
 
     // one shadow pass for the whole landmass instead of one per province
@@ -188,25 +187,48 @@ AOH.Render = (function () {
     }
   }
 
-  /* Zoomed-out frames reuse a cached raster of the world so panning stays smooth. */
-  function ensureBuffer() {
+  /* Frames are blitted from a cached raster covering the view plus a margin, so panning
+     and zooming cost one drawImage instead of re-stroking thousands of province paths. */
+  function ensureBuffer(v0, v1) {
     const G = g().G, m = G.map;
     const bdpr = Math.min(dpr, 1.5);
-    let bs = Math.min(cam.z * bdpr, cam.minZ * bdpr * 3.4);
-    const MAXPIX = 16e6;
-    const pix = m.W * m.H * bs * bs;
+    const vw = v1[0] - v0[0], vh = v1[1] - v0[1];
+    const M = 0.45;
+    let rx0 = Math.max(0, v0[0] - vw * M), ry0 = Math.max(0, v0[1] - vh * M);
+    let rx1 = Math.min(m.W, v1[0] + vw * M), ry1 = Math.min(m.H, v1[1] + vh * M);
+    if (rx1 <= rx0 || ry1 <= ry0) return false;
+    let bs = cam.z * bdpr;
+    const MAXPIX = 18e6;
+    const pix = (rx1 - rx0) * (ry1 - ry0) * bs * bs;
     if (pix > MAXPIX) bs *= Math.sqrt(MAXPIX / pix);
+
+    // compare against the view clipped to the world, or a zoomed-out view (which spills
+    // past the map edge) would miss the cache on every single frame
+    const cx0 = Math.max(v0[0], 0), cy0 = Math.max(v0[1], 0);
+    const cx1 = Math.min(v1[0], m.W), cy1 = Math.min(v1[1], m.H);
+    const covers = bufRect && cx0 >= bufRect[0] - 1e-6 && cy0 >= bufRect[1] - 1e-6 &&
+                              cx1 <= bufRect[2] + 1e-6 && cy1 <= bufRect[3] + 1e-6;
     const stale = !buf || bufGen !== gen || bufMode !== G.mapMode || bufPlayer !== G.playerId ||
-      bufDpr !== dpr || Math.abs(bs - bufScale) / (bufScale || 1) > 0.25;
-    if (!stale) return;
+      bufDpr !== dpr || !covers || Math.abs(bs - bufScale) / (bufScale || 1) > 0.25;
+    if (!stale) return true;
+
     if (!buf) { buf = document.createElement('canvas'); bctx = buf.getContext('2d'); }
-    buf.width = Math.max(1, Math.round(m.W * bs));
-    buf.height = Math.max(1, Math.round(m.H * bs));
-    bctx.setTransform(bs, 0, 0, bs, 0, 0);
-    bctx.clearRect(0, 0, m.W, m.H);
-    drawWorld(bctx, G.provinces, bs / bdpr, true);
+    buf.width = Math.max(1, Math.round((rx1 - rx0) * bs));
+    buf.height = Math.max(1, Math.round((ry1 - ry0) * bs));
+    bctx.setTransform(bs, 0, 0, bs, -rx0 * bs, -ry0 * bs);
+    bctx.clearRect(rx0, ry0, rx1 - rx0, ry1 - ry0);
+    const list = [];
+    const provs = G.provinces;
+    for (let i = 0; i < provs.length; i++) {
+      const p = provs[i];
+      if (p.bbox[2] >= rx0 && p.bbox[0] <= rx1 && p.bbox[3] >= ry0 && p.bbox[1] <= ry1) list.push(p);
+    }
+    const whole = rx0 <= 0 && ry0 <= 0 && rx1 >= m.W && ry1 >= m.H;
+    drawWorld(bctx, list, bs / bdpr, whole);
+    bufRect = [rx0, ry0, rx1, ry1];
     bufScale = bs; bufMode = G.mapMode; bufPlayer = G.playerId; bufDpr = dpr;
     bufGen = ownerDirty ? -1 : gen;
+    return true;
   }
 
   function draw(now) {
@@ -230,9 +252,7 @@ AOH.Render = (function () {
     const v0 = s2w(-40, -40), v1 = s2w(cw + 40, ch + 40);
 
     // ocean fills the whole viewport so the cached raster has no visible seam at the world edge
-    const og = ctx.createLinearGradient(0, 0, 0, m.H);
-    og.addColorStop(0, SEA2); og.addColorStop(.5, SEA); og.addColorStop(1, SEA2);
-    ctx.fillStyle = og;
+    ctx.fillStyle = SEA;
     ctx.fillRect(v0[0], v0[1], v1[0] - v0[0], v1[1] - v0[1]);
 
     const visible = [];
@@ -242,17 +262,14 @@ AOH.Render = (function () {
       if (p.bbox[2] >= v0[0] && p.bbox[0] <= v1[0] && p.bbox[3] >= v0[1] && p.bbox[1] <= v1[1]) visible.push(p);
     }
 
-    if (cam.z <= cam.minZ * 3.2) {
-      ensureBuffer();
+    if (ensureBuffer(v0, v1) && bufRect) {
       ctx.imageSmoothingQuality = 'low';
-      // blit only the visible slice of the cached raster
-      const sx0 = U.clamp(v0[0], 0, m.W), sy0 = U.clamp(v0[1], 0, m.H);
-      const sx1 = U.clamp(v1[0], 0, m.W), sy1 = U.clamp(v1[1], 0, m.H);
-      if (sx1 > sx0 && sy1 > sy0) {
-        const k = buf.width / m.W;
-        ctx.drawImage(buf, sx0 * k, sy0 * k, (sx1 - sx0) * k, (sy1 - sy0) * k,
+      const R = bufRect, k = buf.width / (R[2] - R[0]);
+      const sx0 = U.clamp(v0[0], R[0], R[2]), sy0 = U.clamp(v0[1], R[1], R[3]);
+      const sx1 = U.clamp(v1[0], R[0], R[2]), sy1 = U.clamp(v1[1], R[1], R[3]);
+      if (sx1 > sx0 && sy1 > sy0)
+        ctx.drawImage(buf, (sx0 - R[0]) * k, (sy0 - R[1]) * k, (sx1 - sx0) * k, (sy1 - sy0) * k,
           sx0, sy0, sx1 - sx0, sy1 - sy0);
-      }
     } else {
       drawWorld(ctx, visible, cam.z, false);
     }

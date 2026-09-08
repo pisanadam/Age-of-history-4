@@ -5,9 +5,10 @@ AOH.Main = (function () {
   const $ = s => document.querySelector(s);
   let stage = 'main', started = false;
   const opt = {
-    scenario: 'medieval', provinces: 900, landFrac: .33, continents: 0,
-    countries: null, unclaimed: null, seed: 0, size: 'normal'
+    world: 'real', era: '1444' , scenario: 'medieval', provinces: 900, landFrac: .33,
+    continents: 0, countries: null, unclaimed: null, seed: 0, size: 'normal'
   };
+  opt.era = '1914';
   const SIZES = {
     small: { label: 'Küçük', provinces: 420, gridW: 400, gridH: 226, cellSize: 5 },
     normal: { label: 'Normal', provinces: 900, gridW: 480, gridH: 270, cellSize: 5 },
@@ -47,13 +48,34 @@ AOH.Main = (function () {
           <small>Kurallar, kısayollar, sandbox ve hile menüsü rehberi.</small></button>
       </div>`;
     } else if (stage === 'new') {
+      const real = opt.world === 'real';
       st.innerHTML = `
-        <div class="panel-box"><div class="sec-t">1 · Senaryo</div>
-          <div class="scen-grid">${D.SCENARIOS.map(s => `
-            <button class="scen ${opt.scenario === s.id ? 'on' : ''}" data-scen="${s.id}">
-              <span class="si">${s.ic}</span><span><b>${s.name}</b>
-              <em>${U.year(s.year)} · ${s.countries < 0 ? 'her il ayrı' : s.countries + ' devlet'} · tur=${s.ypt} yıl</em>
-              <small>${s.desc}</small></span></button>`).join('')}</div></div>
+        <div class="mm-cards" style="grid-template-columns:1fr 1fr">
+          <button class="mm-card ${real ? 'sel' : ''}" data-world="real"><span class="ic">🌍</span>
+            <b>Gerçek Dünya</b><small>Dünyanın gerçek kıyıları ve 3.301 gerçek ili.
+            19 tarihsel dönem, sınırlar o çağın gerçek haritasından.</small></button>
+          <button class="mm-card ${real ? '' : 'sel'}" data-world="proc"><span class="ic">🎲</span>
+            <b>Prosedürel Dünya</b><small>Her seferinde sıfırdan üretilen hayalî bir gezegen.
+            Tohum, boyut ve kara oranı senin elinde.</small></button>
+        </div>
+
+        ${real ? `
+        <div class="panel-box" style="margin-top:12px"><div class="sec-t">Tarihsel Dönem</div>
+          <div class="scen-grid">${AOH.WorldMap.eras().map(e => `
+            <button class="scen ${opt.era === e.id ? 'on' : ''}" data-era="${e.id}">
+              <span class="si">${eraIcon(e)}</span><span><b>${U.esc(e.label)}</b>
+              <em>${U.year(e.year)} · ${e.names.length} devlet · tur=${e.ypt} yıl</em>
+              <small>${U.esc(e.names.slice(0, 4).map(n => AOH.WorldMap.trName(n)).join(', '))}…</small></span></button>`).join('')}
+          </div>
+          <div class="hint" style="margin-top:9px">Sınırlar <b>historical-basemaps</b> veri setinden,
+            iller ve kıyılar <b>Natural Earth</b>'ten geliyor. Din ve kaynak dağılımı yaklaşıktır.</div>
+        </div>` : `
+        <div class="panel-box" style="margin-top:12px"><div class="sec-t">1 · Senaryo</div>
+          <div class="scen-grid">${D.SCENARIOS.map(s2 => `
+            <button class="scen ${opt.scenario === s2.id ? 'on' : ''}" data-scen="${s2.id}">
+              <span class="si">${s2.ic}</span><span><b>${s2.name}</b>
+              <em>${U.year(s2.year)} · ${s2.countries < 0 ? 'her il ayrı' : s2.countries + ' devlet'} · tur=${s2.ypt} yıl</em>
+              <small>${s2.desc}</small></span></button>`).join('')}</div></div>
 
         <div class="panel-box" style="margin-top:12px"><div class="sec-t">2 · Dünya Ayarları</div>
           <div class="opt-grid">
@@ -66,15 +88,17 @@ AOH.Main = (function () {
               <input type="range" id="opCont" min="0" max="10" value="${opt.continents}"></div>
             <div class="field"><label>Devlet sayısı <output id="opCntO">senaryo varsayılanı</output></label>
               <input type="range" id="opCnt" min="0" max="120" value="0"></div>
-            <div class="field"><label>Harita tohumu</label>
-              <div class="row"><input class="inp" id="opSeed" value="${opt.seed || ''}" placeholder="rastgele">
-                <button class="btn tiny" id="opDice">🎲</button></div></div>
           </div>
-          <div class="hint" style="margin-top:8px">Aynı tohum + aynı ayarlar = birebir aynı dünya. Arkadaşınla aynı haritayı oynamak için tohumu paylaş.</div>
+        </div>`}
+
+        <div class="panel-box" style="margin-top:12px">
+          <div class="field" style="margin:0"><label>Tohum ${real ? '(deniz bölgeleri ve rastgelelik için)' : ''}</label>
+            <div class="row"><input class="inp" id="opSeed" value="${opt.seed || ''}" placeholder="rastgele">
+              <button class="btn tiny" id="opDice">🎲</button></div></div>
         </div>
         <div class="row" style="margin-top:14px;justify-content:center;gap:10px">
           <button class="btn" data-go="main">← Geri</button>
-          <button class="gold-btn" id="opStart">Dünyayı Yarat</button>
+          <button class="gold-btn" id="opStart">${real ? 'Dünyayı Yükle' : 'Dünyayı Yarat'}</button>
         </div>`;
     } else if (stage === 'pick') {
       const list = g().alive().slice().sort((a, b) => b.provinces.length - a.provinces.length);
@@ -133,6 +157,15 @@ AOH.Main = (function () {
     wireMenu();
   }
 
+  function eraIcon(e) {
+    const y = e.year;
+    if (y < -900) return '🗿'; if (y < -300) return '🏺'; if (y < 400) return '🏛️';
+    if (y < 900) return '⚔️'; if (y < 1300) return '🏰'; if (y < 1550) return '⛵';
+    if (y < 1750) return '🔫'; if (y < 1860) return '🎩'; if (y < 1910) return '🚂';
+    if (y < 1930) return '💣'; if (y < 1950) return '✈️'; if (y < 1980) return '☢️';
+    return '🌍';
+  }
+
   function cpRow(c) {
     return `<button class="cp" data-pick="${c.id}">
       <span class="fl" style="background:${g().flagCSS(c.flag)}"></span>
@@ -149,6 +182,12 @@ AOH.Main = (function () {
     });
     st.querySelectorAll('[data-scen]').forEach(b => b.onclick = () => {
       opt.scenario = b.dataset.scen; renderMenu();
+    });
+    st.querySelectorAll('[data-world]').forEach(b => b.onclick = () => {
+      opt.world = b.dataset.world; renderMenu();
+    });
+    st.querySelectorAll('[data-era]').forEach(b => b.onclick = () => {
+      opt.era = b.dataset.era; renderMenu();
     });
     st.querySelectorAll('[data-slot]').forEach(b => b.onclick = () => {
       const raw = localStorage.getItem('aoh_slot' + b.dataset.slot);
@@ -203,8 +242,9 @@ AOH.Main = (function () {
   /* ══════════ world creation ══════════ */
   function create() {
     closeMenu();
-    AOH.UI.loading(true, 'Dünya oluşturuluyor…', 0);
+    AOH.UI.loading(true, opt.world === 'real' ? 'Dünya haritası açılıyor…' : 'Dünya oluşturuluyor…', 0);
     setTimeout(() => {
+      if (opt.world === 'real') return createReal();
       const sz = SIZES[opt.size];
       const cfg = {
         seed: opt.seed, scenario: opt.scenario,
@@ -235,6 +275,21 @@ AOH.Main = (function () {
       renderMenu();
       AOH.UI.refresh();
     }, 60);
+  }
+
+  function createReal() {
+    const steps = ['Kıyı şeritleri çiziliyor…', 'İller yerleştiriliyor…', 'Denizler bölünüyor…',
+      'Sınırlar işleniyor…', 'Devletler kuruluyor…'];
+    g().G.mapOpt = { era: opt.era, seed: opt.seed };
+    AOH.RealGame.start({ era: opt.era, seed: opt.seed },
+      p => AOH.UI.loading(true, steps[Math.min(steps.length - 1, Math.floor(p * steps.length))], p));
+    AOH.UI.loading(false);
+    AOH.Render.fit(); AOH.Render.markDirty();
+    Main.pickingCountry = true;
+    stage = 'pick';
+    $('#menu').hidden = false;
+    renderMenu();
+    AOH.UI.refresh();
   }
 
   function pickCountryAt(pid) {

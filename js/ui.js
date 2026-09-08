@@ -556,12 +556,16 @@ AOH.UI = (function () {
       .sort((a, b) => (b.have / b.f.need) - (a.have / a.f.need));
     if (!fs.length) return `<div class="empty">Kurulabilir medeniyet yok.</div>`;
     return fs.map(({ f, have }) => {
-      const done = me.formed.indexOf(f.id) >= 0, ok = have >= f.need;
+      const done = me.formed.indexOf(f.id) >= 0;
+      const ok = g().canForm(me, f);
+      const small = !done && have >= f.need && !ok;      // held, but too small a share of you
       const pct = Math.min(100, have / f.need * 100);
-      return `<div class="card" style="margin-bottom:7px;${done ? 'opacity:.55' : ''}">
+      return `<div class="card" style="margin-bottom:7px;${done || small ? 'opacity:.55' : ''}">
         <div class="row"><span class="dot" style="background:${f.col};width:12px;height:12px"></span>
           <b class="grow">${U.esc(f.name)}</b>
-          ${done ? '<span class="chip">kuruldu</span>' : ok ? `<button class="btn tiny good" data-form="${f.id}">Kur!</button>` : ''}</div>
+          ${done ? '<span class="chip">zaten senin</span>'
+                 : small ? '<span class="chip" title="Devletinin yanında fazla küçük kalıyor">önemsiz</span>'
+                 : ok ? `<button class="btn tiny good" data-form="${f.id}">Kur!</button>` : ''}</div>
         <div class="muted tiny">${U.esc(f.desc)}</div>
         <div class="bar"><i style="width:${pct}%;background:${f.col}"></i></div>
         <div class="row" style="margin-top:3px"><span class="muted tiny grow">${have} / ${f.need} il</span>

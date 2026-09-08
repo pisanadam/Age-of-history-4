@@ -276,6 +276,8 @@ input[type=range]{width:100%;accent-color:var(--gold);cursor:pointer;height:20px
 .mm-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:11px}
 .mm-card{padding:16px;border-radius:12px;background:linear-gradient(180deg,rgba(30,39,54,.9),rgba(18,24,34,.9));
   border:1px solid var(--line);text-align:left;transition:.16s;display:flex;flex-direction:column;gap:5px}
+.mm-card.sel{border-color:var(--gold);background:linear-gradient(180deg,rgba(224,182,87,.18),rgba(18,24,34,.9));
+  box-shadow:0 0 0 1px rgba(224,182,87,.35)}
 .mm-card:hover{border-color:var(--gold-b);transform:translateY(-3px);
   box-shadow:0 14px 34px rgba(0,0,0,.45),0 0 0 1px rgba(224,182,87,.2)}
 .mm-card .ic{font-size:23px}
