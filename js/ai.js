@@ -48,7 +48,7 @@ AOH.AI = (function () {
       let border = false;
       for (const n of p.neighbors) {
         const nb = P(n);
-        if (nb.sea) continue;
+        if (nb.sea || nb.waste) continue;
         if (nb.owner !== c.id) {
           border = true;
           if (nb.owner >= 0) threats.set(nb.owner, (threats.get(nb.owner) || 0) + nb.troops);
@@ -133,7 +133,7 @@ AOH.AI = (function () {
       if (free <= 1) continue;
       for (const n of p.neighbors) {
         const nb = P(n);
-        if (nb.sea) continue;
+        if (nb.sea || nb.waste) continue;
         if (nb.owner === c.id) continue;
         const neutral = nb.owner < 0;
         if (!neutral && !enemies.has(nb.owner)) continue;

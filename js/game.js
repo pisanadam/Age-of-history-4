@@ -194,6 +194,19 @@ AOH.Game = (function () {
       case 'cross': return `linear-gradient(90deg,transparent 38%,${c} 38%,${c} 58%,transparent 58%),linear-gradient(180deg,transparent 36%,${c} 36%,${c} 62%,transparent 62%),${a}`;
       case 'diag': return `linear-gradient(135deg,${a} 50%,${b} 50%)`;
       case 'canton': return `linear-gradient(135deg,${b} 0 42%,transparent 42%),${a}`;
+      case 'saltire': return `linear-gradient(45deg,transparent 43%,${c} 43%,${c} 57%,transparent 57%),`
+        + `linear-gradient(-45deg,transparent 43%,${c} 43%,${c} 57%,transparent 57%),${a}`;
+      case 'nordic': return `linear-gradient(90deg,transparent 26%,${c} 26%,${c} 44%,transparent 44%),`
+        + `linear-gradient(180deg,transparent 40%,${c} 40%,${c} 60%,transparent 60%),${a}`;
+      case 'quarters': return `conic-gradient(${a} 0 25%,${b} 0 50%,${a} 0 75%,${b} 0)`;
+      case 'stripes': return `repeating-linear-gradient(180deg,${a} 0 14%,${b} 14% 28%)`;
+      case 'border': return `linear-gradient(90deg,${c} 9%,transparent 9% 91%,${c} 91%),`
+        + `linear-gradient(180deg,${c} 13%,transparent 13% 87%,${c} 87%),${a}`;
+      case 'triangle': return `linear-gradient(135deg,${b} 0 34%,transparent 34%),${a}`;
+      case 'sun': return `radial-gradient(circle at 50% 50%,${c} 20%,transparent 21%),`
+        + `radial-gradient(circle at 50% 50%,transparent 31%,${c} 32%,${c} 38%,transparent 39%),${a}`;
+      case 'halfmoon': return `radial-gradient(circle at 55% 50%,${a} 25%,transparent 26%),`
+        + `radial-gradient(circle at 45% 50%,${c} 30%,transparent 31%),${a}`;
       default: return `radial-gradient(circle at 50% 50%,${c} 26%,${a} 27%)`;
     }
   }
@@ -201,6 +214,7 @@ AOH.Game = (function () {
   /* ══════════ ownership ══════════ */
   function setOwner(pid, cid) {
     const p = P(pid);
+    if (p.waste && cid >= 0) return;          // wasteland cannot be owned
     if (p.owner === cid) return;
     if (p.owner >= 0) {
       const old = C(p.owner);
@@ -230,7 +244,7 @@ AOH.Game = (function () {
   function terrainOf(p) { return D.TERRAIN[p.terrain] || D.TERRAIN.plains; }
 
   function provIncome(p) {
-    if (p.owner < 0 || p.sea) return 0;
+    if (p.owner < 0 || p.sea || p.waste) return 0;
     const c = C(p.owner), t = terrainOf(p);
     let v = (p.pop / 10000) * 1.6 * t.inc * (1 + p.dev * 0.12);
     for (const b of p.buildings) { const B = D.BUILDING.find(x => x.id === b); if (B && B.inc) v *= 1 + B.inc; }
@@ -243,7 +257,7 @@ AOH.Game = (function () {
     return v;
   }
   function provManpower(p) {
-    if (p.owner < 0 || p.sea) return 0;
+    if (p.owner < 0 || p.sea || p.waste) return 0;
     let v = (p.pop / 10000) * 8;
     for (const b of p.buildings) { const B = D.BUILDING.find(x => x.id === b); if (B && B.mp) v *= 1 + B.mp; }
     if (p.resource >= 0 && D.RESOURCE[p.resource].mp) v *= D.RESOURCE[p.resource].mp;
@@ -294,6 +308,7 @@ AOH.Game = (function () {
     const a = P(from), b = P(to);
     if (a.owner !== cid) return 'Bu il size ait değil';
     if (a.neighbors.indexOf(to) < 0) return 'İller komşu değil';
+    if (b.waste) return 'Burası geçilmez çorak arazi';
     const free = freeTroops(a);
     if (free <= 0) return 'Bu ilde hareket edebilecek asker yok';
     if (b.sea && C(cid).tech.naval < 1) return 'Denize açılmak için Denizcilik 1 gerekir';
@@ -486,6 +501,36 @@ AOH.Game = (function () {
     return want > 0;
   }
 
+  /* Split provinces off their owner into a fresh state. */
+  function releaseNation(pids, opt) {
+    pids = pids.filter(id => P(id) && !P(id).sea && !P(id).waste);
+    if (!pids.length) return null;
+    const rng = G.rng || AOH.RNG(1);
+    const col = (opt && opt.col) || U.hsl(rng.range(0, 360), rng.range(45, 78), rng.range(40, 60));
+    const c = {
+      id: G.countries.length, name: (opt && opt.name) || (G.map.namer ? G.map.namer.unique(2) : 'Yeni Devlet'),
+      col, alive: true, ai: true, capital: -1,
+      gold: (opt && opt.gold) != null ? opt.gold : 400,
+      ideology: (opt && opt.ideology) != null ? opt.ideology : 2,
+      religion: (opt && opt.religion) != null ? opt.religion : P(pids[0]).religion,
+      personality: (opt && opt.personality) || 'balanced',
+      tech: Object.assign({ admin: 3, economy: 3, military: 3, naval: 2 }, opt && opt.tech),
+      research: { admin: 0, economy: 0, military: 0, naval: 0 },
+      stability: 50, warExh: 0, provinces: [], score: 0, formed: [],
+      flag: (opt && opt.flag) || makeFlag(rng, col), title: ''
+    };
+    G.countries.push(c);
+    const from = new Set();
+    for (const id of pids) { if (P(id).owner >= 0) from.add(P(id).owner); setOwner(id, c.id); }
+    c.capital = c.provinces.reduce((a, b) => P(a).area >= P(b).area ? a : b, c.provinces[0]);
+    for (const o of from) { const r = rel(o, c.id); r.op = -60; }
+    for (const o of G.countries) if (o.alive && !o.provinces.length) { o.alive = false; o.capital = -1; }
+    computeAll();
+    AOH.Render && AOH.Render.markDirty();
+    log('🏳 ' + c.name + ' bağımsızlığını ilan etti (' + c.provinces.length + ' il)', 'k');
+    return c;
+  }
+
   /* ══════════ formable civilisations ══════════ */
   function buildFormables(rng) {
     G.formables = [];
@@ -637,9 +682,9 @@ AOH.Game = (function () {
       // on the real map names/terrain/resources are rebuilt from the shipped dataset
       prov: G.realWorld
         ? G.provinces.map(p => [p.owner, p.troops, p.fort, p.dev, p.pop, p.religion,
-            p.unrest, p.buildings.length ? p.buildings.join('|') : 0])
+            p.unrest, p.buildings.length ? p.buildings.join('|') : 0, p.waste ? 1 : 0])
         : G.provinces.map(p => [p.owner, p.troops, p.fort, p.dev, p.pop, p.religion,
-            p.unrest, p.buildings.join('|'), p.terrain, p.resource, p.name])
+            p.unrest, p.buildings.join('|'), p.terrain, p.resource, p.name, p.waste ? 1 : 0])
     });
   }
   function deserialize(json, onProgress) {
@@ -655,7 +700,8 @@ AOH.Game = (function () {
       p.owner = -1;
       p.troops = d[1]; p.fort = d[2]; p.dev = d[3]; p.pop = d[4]; p.religion = d[5];
       p.unrest = d[6]; p.buildings = d[7] ? String(d[7]).split('|') : [];
-      if (!s.real) { p.terrain = d[8]; p.resource = d[9]; p.name = d[10]; }
+      if (!s.real) { p.terrain = d[8]; p.resource = d[9]; p.name = d[10]; p.waste = !!d[11]; }
+      else p.waste = !!d[8];
       if (d[0] >= 0) setOwner(i, d[0]);
     });
     G.countries.forEach(c => { if (c.capital >= 0 && G.provinces[c.capital] && G.provinces[c.capital].owner === c.id) {} });
@@ -672,7 +718,7 @@ AOH.Game = (function () {
     provIncome, provManpower, provDefense, recruitCost, maxRecruit, terrainOf,
     canMove, moveTroops, battle, recruit, build, techCost, investTech, freeTroops,
     declareWar, makePeace, setAlly, gift, vassalize, annexAll, evalOffer,
-    buildFormables, formableProgress, canForm, form,
+    buildFormables, formableProgress, canForm, form, releaseNation,
     endTurn, checkVictory, worldShare, makeFlag, flagCSS, flagFor, flagByA3, flagURL,
     serialize, deserialize
   };

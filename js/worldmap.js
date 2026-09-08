@@ -48,6 +48,21 @@ AOH.WorldMap = (function () {
   const era = id => AOH.WORLD.eras.find(e => e.id === id) || AOH.WORLD.eras[0];
   const trName = n => AOH.WORLD.tr[n] || n;
 
+  /* UN sub-regions drive the Bölge map mode and formables; the raw data is English */
+  const SUB_TR = {
+    'Antarctica': 'Antarktika', 'Australia and New Zealand': 'Avustralya ve Yeni Zelanda',
+    'Caribbean': 'Karayipler', 'Central America': 'Orta Amerika', 'Central Asia': 'Orta Asya',
+    'Eastern Africa': 'Doğu Afrika', 'Eastern Asia': 'Doğu Asya', 'Eastern Europe': 'Doğu Avrupa',
+    'Melanesia': 'Melanezya', 'Micronesia': 'Mikronezya', 'Middle Africa': 'Orta Afrika',
+    'Northern Africa': 'Kuzey Afrika', 'Northern America': 'Kuzey Amerika',
+    'Northern Europe': 'Kuzey Avrupa', 'Polynesia': 'Polinezya',
+    'Seven seas (open ocean)': 'Açık Okyanus', 'South America': 'Güney Amerika',
+    'South-Eastern Asia': 'Güneydoğu Asya', 'Southern Africa': 'Güney Afrika',
+    'Southern Asia': 'Güney Asya', 'Southern Europe': 'Güney Avrupa',
+    'Western Africa': 'Batı Afrika', 'Western Asia': 'Batı Asya', 'Western Europe': 'Batı Avrupa',
+    'Other': 'Diğer'
+  };
+
   /* ── geography helpers ── */
   const TMAP = { p: 'plains', s: 'steppe', f: 'forest', j: 'jungle', h: 'hills',
                  m: 'mountain', d: 'desert', t: 'tundra', w: 'marsh', c: 'coast' };
@@ -259,7 +274,8 @@ AOH.WorldMap = (function () {
 
     /* regions = UN sub-regions, used by the Bölge map mode and by formables */
     const regions = Wd.subregions.map((name, i) => ({
-      id: i, name, provinces: [], col: U.hsl(i * 41 + 15, 52, 55), cx: 0, cy: 0, religion: 0
+      id: i, name: SUB_TR[name] || name, raw: name, provinces: [],
+      col: U.hsl(i * 41 + 15, 52, 55), cx: 0, cy: 0, religion: 0
     }));
     for (const p of provinces) if (!p.sea && p.region >= 0) regions[p.region].provinces.push(p.id);
     for (const r of regions) {
@@ -276,7 +292,7 @@ AOH.WorldMap = (function () {
       real: true, era: E, seed: (opt && opt.seed) || 0,
       gw, gh, cs, W: gw * cs, H: gh * cs, seaLevel: 0,
       cellProv, provinces, regions, landPath,
-      contNames: Wd.subregions, namer: AOH.D.makeNamer(rng), rng,
+      contNames: Wd.subregions.map(n => SUB_TR[n] || n), namer: AOH.D.makeNamer(rng), rng,
       landCount: B.NP, seaCount: seeds.length,
       landProvinceCount: B.NP
     };
@@ -289,5 +305,5 @@ AOH.WorldMap = (function () {
     return out;
   }
 
-  return { base, build, eras, era, ownersOf, trName, religionFor };
+  return { base, build, eras, era, ownersOf, trName, religionFor, SUB_TR };
 })();

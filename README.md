@@ -86,16 +86,32 @@ Kaynak dosyaları değiştirdikten sonra `node build.js` ile yeniden üret.
 - **9 harita modu**: siyasi, arazi, din, bölge, nüfus, gelişmişlik, ordular, diplomasi, kaynak
 
 ### 🧪 Sandbox — Dünya Editörü (`F2`)
-6 sekme, tam geri/ileri al desteğiyle (`Ctrl+Z` / `Ctrl+Y`, 40 adımlık geçmiş):
+7 sekme, tam geri/ileri al desteğiyle (`Ctrl+Z` / `Ctrl+Y`, 40 adımlık geçmiş):
 
 | Sekme | Neler yapabilirsin |
 |---|---|
-| **Fırça** | Boya · Sil · Damlalık · Bölge doldur · Kıta doldur · Ülke doldur · Arazi · Asker · Din fırçaları; 0–5 halkalık fırça boyutu; hedef ülke seçimi; anında yeni ülke oluşturma; "bu ülkeyi oyna"; deniz illerini boyama anahtarı |
-| **İl** | Ad, sahip, arazi, din, nüfus, gelişmişlik, asker, kale, huzursuzluk, kaynak, tek tek yapılar, başkent yap, ortala, sıfırla |
-| **Ülke** | Ad, renk seçici, rastgele bayrak, yönetim biçimi, din, YZ kişiliği, altın, istikrar, 4 teknoloji dalı; oynanan ülkeyi değiştir, YZ aç/kapa, başkente git, ülkeyi yok et |
+| **Fırça** | 11 araç: Boya · Sil · Damlalık · Bölge/Kıta/Ülke doldur · Arazi · Asker · Din · **Çorak** · **Seç**; 0–5 halkalık fırça boyutu; hedef ülke; **il arama** (yazdıkça listeler, tıklayınca oraya uçar); deniz illerini boyama anahtarı |
+| **Seçim** | Haritadan topladığın illeri **topluca düzenle**: sahip ata, arazi/din, asker/kale/gelişmişlik ata, nüfusu çarp, yapı ekle-kaldır, çorak yap/kaldır, sahipsizleştir. Seçimi genişlet/daralt/tersine çevir, ülkenin–bölgenin–kıtanın tamamını seç. Seçili illerin sahiplerini tek tuşla **ittifak yap / savaştır / barıştır**. Seçimi **yeni bir devlet olarak serbest bırak** |
+| **İl** | Ad, sahip, arazi, din, nüfus, gelişmişlik, asker, kale, huzursuzluk, kaynak, tek tek yapılar, başkent yap, çorak yap, seçime ekle, ortala, sıfırla |
+| **Ülke** | **Bayrak tasarımcısı** (16 desen × 3 renk, canlı önizleme, ya da 251 gerçek bayraktan seç), ad, renk, yönetim, din, YZ kişiliği, altın, istikrar, 4 teknoloji dalı; kimliği rastgele üret, illerini seç, oynanan ülkeyi değiştir, YZ aç/kapa, **bölgeyi bağımsız devlet yap**, ülkeyi yok et |
 | **İlişki** | İki ülke seç → savaş / barış / ittifak / tabiyet / ilhak; görüş kaydırıcısı (−200…+200); küresel: herkes barışsın, herkes savaşsın, tüm ittifakları boz, ilişkileri rastgele |
 | **Dünya** | Rastgele ülkeler kur, her il bağımsız, tüm ülkeleri sil, illeri karıştır; toplu asker/kale/nüfus çarpanı; maks gelişmişlik, huzursuzluğu sıfırla, dinleri eşitle; yıl ve tur uzunluğu; yeni harita üret |
 | **Senaryo** | 5 kayıt yuvası (kaydet/yükle/sil), JSON dışa aktar (panoya kopyala veya dosya indir), JSON içe aktar |
+
+#### ➕ Medeniyet oluşturucu
+Fırça veya Ülke sekmesindeki **“Medeniyet oluştur…”** tam bir sihirbaz açar: ad, harita rengi,
+bayrak tasarımı, yönetim biçimi, din, yapay zekâ kişiliği, teknoloji seviyesi (0–30) ve başlangıç
+altını. Kurulduğu anda fırça hedefi o ülkeye geçer, doğrudan haritayı boyamaya başlarsın.
+
+#### 🚩 Bayrak tasarımcısı
+16 desen — yatay/dikey ikili, üç bantlı, haç, İskandinav haçı, çapraz haç, köşegen, köşe,
+dörtlü, şeritli, çerçeve, üçgen, daire, güneş, hilal — üç renkle birleşiyor. Her desen kutucuğu
+kendi renklerinle canlı önizleme gösteriyor. İstersen 251 gerçek bayraktan birini de seçebilirsin.
+
+#### 🪨 Çorak arazi
+Bir ili çorak yapınca kimse sahiplenemez, ordular içinden geçemez, gelir ve insan gücü üretmez.
+Haritada çapraz taramalı gri olarak çizilir — Sahra'nın ortasını ya da Himalayaları gerçekten
+geçilmez yapmak için.
 
 ### 💀 Hile Menüsü (`F3`)
 6 sekme + komut konsolu:

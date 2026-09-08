@@ -71,6 +71,7 @@ AOH.Render = (function () {
   function provColor(p) {
     const G = g().G, mode = G.mapMode;
     if (p.sea) return mode === 'terrain' ? '#1b3247' : SEA;
+    if (p.waste) return '#2f3338';
     switch (mode) {
       case 'terrain': return D.TERRAIN[p.terrain].col;
       case 'religion': return D.RELIGION[p.religion] ? D.RELIGION[p.religion].col : NEUTRAL;
@@ -151,6 +152,22 @@ AOH.Render = (function () {
     }
 
     for (let i = 0; i < list.length; i++) { const p = list[i]; c.fillStyle = colorOf(p); c.fill(p.path); }
+
+    // wasteland gets a diagonal hatch so it never reads as someone's territory
+    c.save();
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (!p.waste) continue;
+      c.save(); c.clip(p.path);
+      c.strokeStyle = 'rgba(0,0,0,.42)'; c.lineWidth = Math.max(0.6, 1.4 / z);
+      const step = Math.max(4, 9 / z);
+      c.beginPath();
+      for (let x = p.bbox[0] - (p.bbox[3] - p.bbox[1]); x < p.bbox[2]; x += step) {
+        c.moveTo(x, p.bbox[1]); c.lineTo(x + (p.bbox[3] - p.bbox[1]), p.bbox[3]);
+      }
+      c.stroke(); c.restore();
+    }
+    c.restore();
 
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
