@@ -144,9 +144,16 @@ AOH.WorldMap = (function () {
     const rng = AOH.RNG((opt && opt.seed) || 20260908);
     const cellProv = new Int32Array(B.cellProv);          // sea provinces are appended into this
     const provinces = [];
-    const cellsOf = [];
-    for (let i = 0; i < B.NP; i++) cellsOf.push([]);
-    for (let i = 0; i < N; i++) { const p = cellProv[i]; if (p >= 0) cellsOf[p].push(i); }
+    // one flat Int32Array carved into per-province views: 3.3k small arrays became 1 buffer
+    const counts = new Int32Array(B.NP);
+    for (let i = 0; i < N; i++) { const p = cellProv[i]; if (p >= 0) counts[p]++; }
+    const offs = new Int32Array(B.NP + 1);
+    for (let i = 0; i < B.NP; i++) offs[i + 1] = offs[i] + counts[i];
+    const flatCells = new Int32Array(offs[B.NP]);
+    const cursor = offs.slice(0, B.NP);
+    for (let i = 0; i < N; i++) { const p = cellProv[i]; if (p >= 0) flatCells[cursor[p]++] = i; }
+    const cellsOf = new Array(B.NP);
+    for (let i = 0; i < B.NP; i++) cellsOf[i] = flatCells.subarray(offs[i], offs[i + 1]);
     prog(0.16);
 
     /* land provinces */
@@ -206,19 +213,29 @@ AOH.WorldMap = (function () {
       }
       if (ok) { bucket[by * bw + bx] = c; seeds.push(c); }
     }
-    const seaCells = seeds.map(c => [c]);
-    const queue = seeds.slice();
-    seeds.forEach((c, k) => cellProv[c] = B.NP + k);
-    for (let qi = 0; qi < queue.length; qi++) {
+    // flood the ocean with a preallocated queue rather than a growing JS array
+    const queue = new Int32Array(oceanCells.length);
+    let qn = 0;
+    seeds.forEach((c, k) => { cellProv[c] = B.NP + k; queue[qn++] = c; });
+    for (let qi = 0; qi < qn; qi++) {
       const c = queue[qi], pid = cellProv[c], x = c % gw, y = (c / gw) | 0;
       for (let k = 0; k < 4; k++) {
         const nx = x + DX[k], ny = y + DY[k];
         if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
         const ni = ny * gw + nx;
         if (cellProv[ni] !== -1) continue;
-        cellProv[ni] = pid; seaCells[pid - B.NP].push(ni); queue.push(ni);
+        cellProv[ni] = pid; queue[qn++] = ni;
       }
     }
+    const seaCount2 = new Int32Array(seeds.length);
+    for (let i = 0; i < qn; i++) seaCount2[cellProv[queue[i]] - B.NP]++;
+    const seaOffs = new Int32Array(seeds.length + 1);
+    for (let i = 0; i < seeds.length; i++) seaOffs[i + 1] = seaOffs[i] + seaCount2[i];
+    const seaFlat = new Int32Array(qn);
+    const seaCur = seaOffs.slice(0, seeds.length);
+    for (let i = 0; i < qn; i++) { const s2 = cellProv[queue[i]] - B.NP; seaFlat[seaCur[s2]++] = queue[i]; }
+    const seaCells = [];
+    for (let i = 0; i < seeds.length; i++) seaCells.push(seaFlat.subarray(seaOffs[i], seaOffs[i + 1]));
     for (let k = 0; k < seeds.length; k++) {
       const cells = seaCells[k];
       let sx = 0, sy = 0, minx = 1e9, miny = 1e9, maxx = -1e9, maxy = -1e9;
@@ -267,7 +284,7 @@ AOH.WorldMap = (function () {
     for (const p of provinces) {
       const loops = AOH.MapGen.traceLoops(p.cells, gw, gh, i => cellProv[i] === p.id);
       const r = AOH.MapGen.loopsToPath(loops, cs, true);
-      p.path = r.path; p.polys = r.polys;
+      p.path = r.path;
       if ((++done & 255) === 0) prog(0.6 + 0.38 * done / provinces.length);
     }
     prog(0.99);
@@ -285,13 +302,13 @@ AOH.WorldMap = (function () {
       r.cx = sx / r.provinces.length; r.cy = sy / r.provinces.length;
     }
 
-    const landPath = new Path2D();
-    for (const p of provinces) if (!p.sea) landPath.addPath(p.path);
+    const landPath = new Path2D(), borderPath = new Path2D();
+    for (const p of provinces) if (!p.sea) { landPath.addPath(p.path); borderPath.addPath(p.path); }
 
     return {
       real: true, era: E, seed: (opt && opt.seed) || 0,
       gw, gh, cs, W: gw * cs, H: gh * cs, seaLevel: 0,
-      cellProv, provinces, regions, landPath,
+      cellProv, provinces, regions, landPath, borderPath,
       contNames: Wd.subregions.map(n => SUB_TR[n] || n), namer: AOH.D.makeNamer(rng), rng,
       landCount: B.NP, seaCount: seeds.length,
       landProvinceCount: B.NP

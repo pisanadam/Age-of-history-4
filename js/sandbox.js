@@ -573,7 +573,7 @@ AOH.Sandbox = (function () {
         if (W) for (const c of W.countries) { const a = F.a3[(c.a3 || '').toUpperCase()]; if (a) label[a] = c.n; }
         for (const n in F.byName) { const c = F.byName[n]; if (!label[c]) label[c] = n; }
         for (const n in F.era) { const c = F.era[n][0]; if (!label[c]) label[c] = n; }
-        _flagOpts = Object.keys(F.svg).map(c => [c, label[c] || c.toUpperCase()])
+        _flagOpts = Object.keys(F.idx).map(c => [c, label[c] || c.toUpperCase()])
           .sort((a, b) => a[1].localeCompare(b[1], 'tr'));
       }
     }

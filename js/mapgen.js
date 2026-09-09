@@ -132,21 +132,21 @@ AOH.MapGen = (function () {
     return p;
   }
 
+  /* Only the Path2D is ever drawn, so the point arrays are not kept: at ~326k points
+     across a real-world map that was 2.6 MB of Float32Array nobody read. */
   function loopsToPath(loops, cs, smooth) {
     const path = new Path2D();
-    const polys = [];
+    let pts = 0;
     for (const raw of loops) {
       let p = collapse(raw);
       if (smooth) p = chaikin(p, 2);
       const n = p.length / 2; if (n < 3) continue;
-      const arr = new Float32Array(n * 2);
-      for (let i = 0; i < n; i++) { arr[i * 2] = p[i * 2] * cs; arr[i * 2 + 1] = p[i * 2 + 1] * cs; }
-      path.moveTo(arr[0], arr[1]);
-      for (let i = 1; i < n; i++) path.lineTo(arr[i * 2], arr[i * 2 + 1]);
+      pts += n;
+      path.moveTo(p[0] * cs, p[1] * cs);
+      for (let i = 1; i < n; i++) path.lineTo(p[i * 2] * cs, p[i * 2 + 1] * cs);
       path.closePath();
-      polys.push(arr);
     }
-    return { path, polys };
+    return { path, pts };
   }
 
   /* ── main generator ── */
@@ -305,7 +305,7 @@ AOH.MapGen = (function () {
       }
       const n = cells.length;
       provinces.push({
-        id: provinces.length, cells, area: n,
+        id: provinces.length, cells: Int32Array.from(cells), area: n,
         cx: (sx / n + 0.5) * cs, cy: (sy / n + 0.5) * cs,
         bbox: [minx * cs, miny * cs, (maxx + 1) * cs, (maxy + 1) * cs],
         sea: isLand[cells[0]] === 0,
@@ -417,17 +417,17 @@ AOH.MapGen = (function () {
     for (const p of provinces) {
       const loops = traceLoops(p.cells, gw, gh, i => cellProv[i] === p.id);
       const r = loopsToPath(loops, cs, true);
-      p.path = r.path; p.polys = r.polys;
+      p.path = r.path;
     }
-    // union of every land province, used for a single cheap shadow pass at draw time
-    const landPath = new Path2D();
-    for (const p of provinces) if (!p.sea) landPath.addPath(p.path);
+    // union of every land province: one cheap shadow pass, and one stroke for all borders
+    const landPath = new Path2D(), borderPath = new Path2D();
+    for (const p of provinces) if (!p.sea) { landPath.addPath(p.path); borderPath.addPath(p.path); }
     prog(0.98);
 
     return {
-      landPath,
+      landPath, borderPath,
       seed: opt.seed, gw, gh, cs, W, H, seaLevel,
-      cellProv, isLand, height, moist,
+      cellProv,                      // height/moist/isLand are generation scratch, not kept
       provinces, regions, contNames, namer, rng,
       landCount: land.length, seaCount: provinces.length - land.length,
       traceLoops, loopsToPath

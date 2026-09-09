@@ -27,7 +27,7 @@ npx serve .                 # http://localhost:3000
 ```
 
 **Tek dosya sürümü:** `dist/age-of-civilizations.html` — CSS, tüm JS ve gerçek dünya verisi
-içine gömülü, ~680 KB (gzip ~240 KB), tek başına çalışır. Arkadaşına yollamak veya bir yere yüklemek için bunu kullan.
+içine gömülü, ~693 KB (gzip ~319 KB), tek başına çalışır. Arkadaşına yollamak veya bir yere yüklemek için bunu kullan.
 Kaynak dosyaları değiştirdikten sonra `node build.js` ile yeniden üret.
 
 ---
@@ -53,10 +53,14 @@ Kaynak dosyaları değiştirdikten sonra `node build.js` ile yeniden üret.
   dünya nüfusu ölçeğiyle gelir
 - Osmanlı'nın başkenti İstanbul, Roma'nınki Roma, SSCB'ninki Moskova — tanınmış devletlerin
   başkentleri ve renkleri elle ayarlanmıştır
-- **Gerçek bayraklar**: 251 bayrak gömülü. Modern ülkeler flag-icons'tan (MIT);
-  SSCB, Alman İmparatorluğu, Qing, Bizans, Kutsal Roma, Venedik, Papalık, Babür, Safevi,
-  Halifelik ve Roma vexillumu bu proje için çizildi. Hiç bayrağı olmamış oluşumlar
-  (avcı-toplayıcılar, arkeolojik kültürler) prosedürel bayrak alır
+- **Gerçek bayraklar**: 269 bayrak, tek bir sprite sayfasında gömülü. 246 modern bayrak
+  [flag-icons](https://github.com/lipis/flag-icons)'tan (MIT) hiç değiştirilmeden alınır;
+  SSCB, Osmanlı, Qing, Bizans, Kutsal Roma, Habsburg, Ming, Altın Orda gibi 23 tarihsel
+  sancak Wikimedia Commons'ın **kamu malı / CC0** dosyalarından gelir; serbest lisanslı
+  çizimi bulunamayan 9 sancak (Roma, Fransa Krallığı, Babür, Timur, Lehistan-Litvanya,
+  Prusya, Kartaca, Makedonya, Memlük) elle çizilmiştir. Hiç bayrağı olmamış oluşumlar
+  (avcı-toplayıcılar, arkeolojik kültürler) prosedürel bayrak alır. Ayrıntılı liste ve
+  lisanslar: `ATTRIBUTION.md`
 - **Tarihsel kurulabilir medeniyetler**: veri setindeki her büyük devlet bir hedefe dönüşür —
   MÖ 500'de oynarken Roma İmparatorluğu'nu, 1279'da Osmanlı'yı kurabilirsin
 
@@ -93,7 +97,7 @@ Kaynak dosyaları değiştirdikten sonra `node build.js` ile yeniden üret.
 | **Fırça** | 11 araç: Boya · Sil · Damlalık · Bölge/Kıta/Ülke doldur · Arazi · Asker · Din · **Çorak** · **Seç**; 0–5 halkalık fırça boyutu; hedef ülke; **il arama** (yazdıkça listeler, tıklayınca oraya uçar); deniz illerini boyama anahtarı |
 | **Seçim** | Haritadan topladığın illeri **topluca düzenle**: sahip ata, arazi/din, asker/kale/gelişmişlik ata, nüfusu çarp, yapı ekle-kaldır, çorak yap/kaldır, sahipsizleştir. Seçimi genişlet/daralt/tersine çevir, ülkenin–bölgenin–kıtanın tamamını seç. Seçili illerin sahiplerini tek tuşla **ittifak yap / savaştır / barıştır**. Seçimi **yeni bir devlet olarak serbest bırak** |
 | **İl** | Ad, sahip, arazi, din, nüfus, gelişmişlik, asker, kale, huzursuzluk, kaynak, tek tek yapılar, başkent yap, çorak yap, seçime ekle, ortala, sıfırla |
-| **Ülke** | **Bayrak tasarımcısı** (16 desen × 3 renk, canlı önizleme, ya da 251 gerçek bayraktan seç), ad, renk, yönetim, din, YZ kişiliği, altın, istikrar, 4 teknoloji dalı; kimliği rastgele üret, illerini seç, oynanan ülkeyi değiştir, YZ aç/kapa, **bölgeyi bağımsız devlet yap**, ülkeyi yok et |
+| **Ülke** | **Bayrak tasarımcısı** (16 desen × 3 renk, canlı önizleme, ya da 269 gerçek bayraktan seç), ad, renk, yönetim, din, YZ kişiliği, altın, istikrar, 4 teknoloji dalı; kimliği rastgele üret, illerini seç, oynanan ülkeyi değiştir, YZ aç/kapa, **bölgeyi bağımsız devlet yap**, ülkeyi yok et |
 | **İlişki** | İki ülke seç → savaş / barış / ittifak / tabiyet / ilhak; görüş kaydırıcısı (−200…+200); küresel: herkes barışsın, herkes savaşsın, tüm ittifakları boz, ilişkileri rastgele |
 | **Dünya** | Rastgele ülkeler kur, her il bağımsız, tüm ülkeleri sil, illeri karıştır; toplu asker/kale/nüfus çarpanı; maks gelişmişlik, huzursuzluğu sıfırla, dinleri eşitle; yıl ve tur uzunluğu; yeni harita üret |
 | **Senaryo** | 5 kayıt yuvası (kaydet/yükle/sil), JSON dışa aktar (panoya kopyala veya dosya indir), JSON içe aktar |
@@ -106,7 +110,7 @@ altını. Kurulduğu anda fırça hedefi o ülkeye geçer, doğrudan haritayı b
 #### 🚩 Bayrak tasarımcısı
 16 desen — yatay/dikey ikili, üç bantlı, haç, İskandinav haçı, çapraz haç, köşegen, köşe,
 dörtlü, şeritli, çerçeve, üçgen, daire, güneş, hilal — üç renkle birleşiyor. Her desen kutucuğu
-kendi renklerinle canlı önizleme gösteriyor. İstersen 251 gerçek bayraktan birini de seçebilirsin.
+kendi renklerinle canlı önizleme gösteriyor. İstersen 269 gerçek bayraktan birini de seçebilirsin.
 
 #### 🪨 Çorak arazi
 Bir ili çorak yapınca kimse sahiplenemez, ordular içinden geçemez, gelir ve insan gücü üretmez.
@@ -190,7 +194,7 @@ asker miktarını kaydır → *Gönder* / *Saldır*.
 index.html          uygulama iskeleti
 css/style.css       tüm arayüz teması (koyu + altın, açık/koyu bağımsız, mobil uyumlu)
 js/rng.js           deterministik RNG (mulberry32) + sayı/renk yardımcıları
-js/flags.js         251 gerçek bayrak + ülke/dönem eşlemeleri (~43 KB gzip)
+js/flags.js         269 gerçek bayrak (tek sprite) + ülke/dönem eşlemeleri (~109 KB gzip)
 js/world-data.js    paketlenmiş gerçek dünya: 3.301 il, 19 dönem sınırı (~240 KB)
 js/worldmap.js      paketi çözüp motorun harita yapısına dönüştürür
 js/realgame.js      dönem devletlerini kurar: renk, başkent, yönetim, din, tarihsel formable'lar
@@ -217,15 +221,28 @@ Tüm dosyalar klasik `<script>` olarak yüklenir, bu yüzden `file://` üzerinde
 
 Chromium'da 1600×900, `deviceScaleFactor=1` ile ölçülmüştür:
 
-| Harita | İl | Kurulum | 5 tur | FPS (uzak → yakın) |
-|---|---|---|---|---|
-| Gerçek Dünya | 3.701 | ~0,9 s | ~200 ms | 61 her seviyede |
-| Prosedürel Normal | 1.026 | ~390 ms | ~66 ms | 61 her seviyede |
-| Prosedürel Devasa | 2.964 | ~815 ms | ~85 ms | 61 her seviyede |
+| Harita | İl | Kurulum | 5 tur (mantık) | Tur sonrası kare | FPS |
+|---|---|---|---|---|---|
+| Gerçek Dünya | 3.701 | ~400 ms | ~295 ms | 226 ms (önce 396) | 47–61 |
+| Prosedürel Normal | 1.026 | ~520 ms | ~83 ms | 111 ms (önce 189) | 56–61 |
+| Prosedürel Devasa | 2.964 | ~980 ms | ~260 ms | 212 ms (önce 416) | 50–61 |
 
 Her kare, görünen alanı + %45 pay kapsayan önbelleğe alınmış bir rasterden tek `drawImage`
 ile çizilir; kaydırma ve yakınlaştırma binlerce il yolunu yeniden çizmez. Ordu rozetleri
 sahip rengine göre gruplanıp toplu `Path2D` ile basılır ve 420 ile sınırlanır.
+
+Raster yeniden kurulurken **sahiplikten bağımsız olan katmanlar ayrı tutulur**: okyanus +
+kara kütlesinin gölgesi bir katmanda, il sınırları başka bir katmanda önbelleğe alınır.
+Bir tur bittiğinde yalnızca il dolguları ve ülke sınırları yeniden çizilir; gölgenin
+bulanıklığı (tek başına yeniden kurulumun ~%40'ı) ve 326 bin parçalık sınır çizgisi
+hazır dokudan geri basılır. Katmanlar birebir aynı ölçek ve konumda geri konur (zemin
+opak bir kopya, sınırlar saydam bir bindirme) ve sonuç tam çizimle **piksel piksel
+aynıdır** — 1600×900 ekran görüntüsü karşılaştırmasında fark 0 pikseldir.
+
+Sahiplik değişince yalnızca toprak kazanan/kaybeden devletlerin sınır çizgisi yeniden
+izlenir; kalanlar önbellekteki yolu korur. Rasterin *değişen kısmını* yamamak da denendi
+ama tam çizimle asla birebir örtüşmedi (küçük bir il için ~277 piksel sapma), bu yüzden
+geri alındı: sessizce kayan bir harita, yavaş bir haritadan kötüdür.
 
 ## Lisans
 

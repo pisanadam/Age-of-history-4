@@ -4,9 +4,12 @@ AOH.Render = (function () {
   let cv, ctx, dpr = 1, cw = 0, ch = 0;
   const cam = { x: 0, y: 0, z: 1, minZ: .2, maxZ: 9 };
   let needsDraw = true, ownerDirty = true, lastOutline = 0, gen = 0;
+  const dirtyCountries = new Set();  // countries whose border outline needs re-tracing
   let buf = null, bctx = null, bufScale = 0, bufGen = -1, bufMode = '', bufPlayer = -2, bufDpr = 0;
   let bufRect = null;
-  const colCache = new Map(); let colGen = -1;
+  let base = null, basectx = null, baseKey = '', baseLand = null;   // ocean + landmass shadow
+  let bord = null, bordctx = null, bordOn = false;                 // province borders, over the fills
+  const colCache = new Map(); let colGen = -1, colMode = '';
   const outlines = new Map();          // countryId -> Path2D
   let highlight = null;                // {provs:Set, col}
   let arrows = [];                     // transient move arrows
@@ -25,7 +28,32 @@ AOH.Render = (function () {
     cv.height = Math.max(1, Math.round(ch * dpr));
     bufGen = -1; bufRect = null; needsDraw = true;
   }
-  function markDirty() { gen++; ownerDirty = true; needsDraw = true; }
+  /* markDirty()            -> re-trace every border, rebuild the raster
+     markDirty(pid, [a, b])  -> the raster still redraws, but only these two states
+                                need their border outline re-traced.
+     Patching just the changed part of the raster was tried and dropped: it never
+     reproduced a full redraw exactly, and a map that quietly drifts is worse than
+     a slower one. */
+  function markDirty(pid, cids) {
+    gen++;
+    needsDraw = true;
+    if (pid === undefined) { ownerDirty = true; dirtyCountries.clear(); return; }
+    colCache.delete(pid);
+    if (cids) for (const c of cids) if (c >= 0) dirtyCountries.add(c);
+  }
+
+  /* Diplomatic colouring only exists in one map mode. */
+  function markDirtyDiplo() {
+    if (g().G.mapMode === 'diplomacy') markDirty(); else needsDraw = true;
+  }
+
+  /* Per-turn stat churn only matters in the map modes that colour by those stats. */
+  function markDirtyStats() {
+    const mode = g().G.mapMode;
+    if (mode === 'political' || mode === 'diplomacy' || mode === 'terrain' ||
+        mode === 'culture' || mode === 'resource') { needsDraw = true; return; }
+    markDirty();
+  }
   function redraw() { needsDraw = true; }
 
   function fit() {
@@ -94,6 +122,7 @@ AOH.Render = (function () {
   }
   function colorOf(p) {
     if (colGen !== gen) { colCache.clear(); colGen = gen; }
+    if (colMode !== g().G.mapMode) { colCache.clear(); colMode = g().G.mapMode; }
     let c = colCache.get(p.id);
     if (c === undefined) { c = provColor(p); colCache.set(p.id, c); }
     return c;
@@ -105,18 +134,36 @@ AOH.Render = (function () {
   }
 
   /* ── country outline cache ── */
-  function rebuildOutlines() {
+  const outlineModes = { political: 1, diplomacy: 1, army: 1 };
+
+  function traceCountry(c) {
     const G = g().G, m = G.map;
+    let total = 0;
+    for (const pid of c.provinces) { const p = G.provinces[pid]; if (p) total += p.cells.length; }
+    if (!total) { outlines.delete(c.id); return; }
+    const cells = new Int32Array(total);
+    let at = 0;
+    for (const pid of c.provinces) { const p = G.provinces[pid]; if (p) { cells.set(p.cells, at); at += p.cells.length; } }
+    const loops = AOH.MapGen.traceLoops(cells, m.gw, m.gh,
+      i => { const pv = m.cellProv[i]; return pv >= 0 && G.provinces[pv].owner === c.id; });
+    outlines.set(c.id, AOH.MapGen.loopsToPath(loops, m.cs, true).path);
+  }
+
+  function rebuildOutlines() {
+    const G = g().G;
     outlines.clear();
-    if (G.mapMode !== 'political' && G.mapMode !== 'diplomacy' && G.mapMode !== 'army') return;
-    for (const c of g().alive()) {
-      if (!c.provinces.length) continue;
-      const cells = [];
-      for (const pid of c.provinces) { const p = G.provinces[pid]; if (p) for (const cc of p.cells) cells.push(cc); }
-      if (!cells.length) continue;
-      const loops = AOH.MapGen.traceLoops(cells, m.gw, m.gh,
-        i => { const pv = m.cellProv[i]; return pv >= 0 && G.provinces[pv].owner === c.id; });
-      outlines.set(c.id, AOH.MapGen.loopsToPath(loops, m.cs, true).path);
+    if (!outlineModes[G.mapMode]) return;
+    for (const c of g().alive()) if (c.provinces.length) traceCountry(c);
+  }
+
+  /* Only the states that gained or lost land get re-traced; the rest keep their path. */
+  function rebuildOutlinesFor(ids) {
+    const G = g().G;
+    if (!outlineModes[G.mapMode]) { outlines.clear(); return; }
+    for (const id of ids) {
+      const c = g().C(id);
+      if (!c || !c.alive || !c.provinces.length) outlines.delete(id);
+      else traceCountry(c);
     }
   }
 
@@ -137,23 +184,30 @@ AOH.Render = (function () {
 
   /* Draws the whole world (ocean, provinces, borders, outlines) in WORLD coordinates.
      `list` is the province set to draw; `z` is the effective scale used for line widths. */
-  function drawWorld(c, list, z, withShadow) {
-    const G = g().G, m = G.map;
-    c.fillStyle = SEA;
-    c.fillRect(-m.W * .25, -m.H * .25, m.W * 1.5, m.H * 1.5);
+  const PROF = { on: false, t: {} };
+  const _pm = (k, f) => { if (!PROF.on) return f(); const a = performance.now(); f(); PROF.t[k] = (PROF.t[k] || 0) + performance.now() - a; };
 
-    // one shadow pass for the whole landmass instead of one per province
-    if (m.landPath && withShadow) {
-      c.save();
-      c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 16 / z; c.shadowOffsetY = 6 / z;
-      c.fillStyle = '#0c1a24';
-      c.fill(m.landPath);
-      c.restore();
+  function drawWorld(c, list, z, withShadow, layered) {
+    const G = g().G, m = G.map;
+    if (layered) {
+      // the ocean and the landmass shadow are already sitting in the cached layer
+      _pm('base', () => { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(base, 0, 0); c.restore(); });
+    } else {
+      _pm('ocean', () => { c.fillStyle = SEA; c.fillRect(-m.W * .25, -m.H * .25, m.W * 1.5, m.H * 1.5); });
+      // one shadow pass for the whole landmass instead of one per province
+      if (m.landPath && withShadow) _pm('shadow', () => {
+        c.save();
+        c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 16 / z; c.shadowOffsetY = 6 / z;
+        c.fillStyle = '#0c1a24';
+        c.fill(m.landPath);
+        c.restore();
+      });
     }
 
-    for (let i = 0; i < list.length; i++) { const p = list[i]; c.fillStyle = colorOf(p); c.fill(p.path); }
+    _pm('fills', () => { for (let i = 0; i < list.length; i++) { const p = list[i]; c.fillStyle = colorOf(p); c.fill(p.path); } });
 
     // wasteland gets a diagonal hatch so it never reads as someone's territory
+    _pm('waste', () => {
     c.save();
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
@@ -168,7 +222,9 @@ AOH.Render = (function () {
       c.stroke(); c.restore();
     }
     c.restore();
+    });
 
+    _pm('unrest', () => {
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
       if (p.sea || p.unrest < 3) continue;
@@ -178,13 +234,19 @@ AOH.Render = (function () {
       c.fillRect(p.bbox[0], p.bbox[1], p.bbox[2] - p.bbox[0], p.bbox[3] - p.bbox[1]);
       c.restore();
     }
+    });
 
     c.lineJoin = 'round';
     c.strokeStyle = 'rgba(8,14,20,.42)';
     c.lineWidth = Math.max(0.35, 0.9 / z);
-    for (let i = 0; i < list.length; i++) { const p = list[i]; if (!p.sea) c.stroke(p.path); }
+    // one stroke over the cached union beats ~3.7k individual stroke() calls
+    _pm('provBorders', () => {
+      if (layered && bordOn) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(bord, 0, 0); c.restore(); }
+      else if (m.borderPath && list.length > G.provinces.length * 0.6) c.stroke(m.borderPath);
+      else for (let i = 0; i < list.length; i++) { const p = list[i]; if (!p.sea) c.stroke(p.path); }
+    });
 
-    if (outlines.size) {
+    if (outlines.size) _pm('countryOutlines', () => {
       c.lineCap = 'round';
       for (const [cid, path] of outlines) {
         const co = g().C(cid); if (!co) continue;
@@ -201,14 +263,56 @@ AOH.Render = (function () {
         c.lineWidth = Math.max(1.4, 3.2 / z);
         c.stroke(outlines.get(me.id));
       }
+    });
+  }
+
+  /* The ocean and the drop shadow under the landmass depend on the coastline alone —
+     never on who owns what — yet the blur was the single most expensive thing in a
+     rebuild (145 ms of 355 ms on a software rasterizer). Keep it as its own opaque
+     layer and blit it 1:1 when only ownership changed. An opaque source-over copy at
+     an identity transform is a byte copy, so the frame stays identical to a full draw.
+     Province borders are cached the same way in a second, transparent layer that goes
+     back on top of the fills; both were checked pixel for pixel against a full draw. */
+  function ensureBase(rx0, ry0, bs, z, withShadow, borders, w, h) {
+    const m = g().G.map;
+    const key = w + 'x' + h + '|' + rx0.toFixed(4) + ',' + ry0.toFixed(4) + '|' + bs +
+                '|' + (withShadow ? 1 : 0) + (borders ? 'b' : '');
+    if (base && baseKey === key && baseLand === m.landPath) return true;
+    if (!base) {
+      base = document.createElement('canvas'); basectx = base.getContext('2d');
+      bord = document.createElement('canvas'); bordctx = bord.getContext('2d');
     }
+    base.width = w; base.height = h;
+    const c = basectx;
+    c.setTransform(bs, 0, 0, bs, -rx0 * bs, -ry0 * bs);
+    c.fillStyle = SEA; c.fillRect(-m.W * .25, -m.H * .25, m.W * 1.5, m.H * 1.5);
+    if (m.landPath && withShadow) {
+      c.save();
+      c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 16 / z; c.shadowOffsetY = 6 / z;
+      c.fillStyle = '#0c1a24';
+      c.fill(m.landPath);
+      c.restore();
+    }
+    bordOn = !!borders;
+    bord.width = borders ? w : 1; bord.height = borders ? h : 1;
+    if (borders) {
+      const b = bordctx;
+      b.setTransform(bs, 0, 0, bs, -rx0 * bs, -ry0 * bs);
+      b.lineJoin = 'round';
+      b.strokeStyle = 'rgba(8,14,20,.42)';
+      b.lineWidth = Math.max(0.35, 0.9 / z);
+      b.stroke(m.borderPath);
+    }
+    baseKey = key; baseLand = m.landPath;
+    PROF.t.baseRebuilds = (PROF.t.baseRebuilds || 0) + 1;
+    return true;
   }
 
   /* Frames are blitted from a cached raster covering the view plus a margin, so panning
      and zooming cost one drawImage instead of re-stroking thousands of province paths. */
   function ensureBuffer(v0, v1) {
     const G = g().G, m = G.map;
-    const bdpr = Math.min(dpr, 1.5);
+    const bdpr = Math.min(dpr, 1.25);
     const vw = v1[0] - v0[0], vh = v1[1] - v0[1];
     const M = 0.45;
     let rx0 = Math.max(0, v0[0] - vw * M), ry0 = Math.max(0, v0[1] - vh * M);
@@ -229,6 +333,7 @@ AOH.Render = (function () {
       bufDpr !== dpr || !covers || Math.abs(bs - bufScale) / (bufScale || 1) > 0.25;
     if (!stale) return true;
 
+    PROF.t.fullRebuilds = (PROF.t.fullRebuilds || 0) + 1;
     if (!buf) { buf = document.createElement('canvas'); bctx = buf.getContext('2d'); }
     buf.width = Math.max(1, Math.round((rx1 - rx0) * bs));
     buf.height = Math.max(1, Math.round((ry1 - ry0) * bs));
@@ -241,7 +346,11 @@ AOH.Render = (function () {
       if (p.bbox[2] >= rx0 && p.bbox[0] <= rx1 && p.bbox[3] >= ry0 && p.bbox[1] <= ry1) list.push(p);
     }
     const whole = rx0 <= 0 && ry0 <= 0 && rx1 >= m.W && ry1 >= m.H;
-    drawWorld(bctx, list, bs / bdpr, whole);
+    ensureBase(rx0, ry0, bs, bs / bdpr, whole, list.length > provs.length * 0.6, buf.width, buf.height);
+    bctx.setTransform(bs, 0, 0, bs, -rx0 * bs, -ry0 * bs);
+    drawWorld(bctx, list, bs / bdpr, whole, true);
+    PROF.t.bufferPixels = buf.width * buf.height;
+    PROF.t.bufferList = list.length;
     bufRect = [rx0, ry0, rx1, ry1];
     bufScale = bs; bufMode = G.mapMode; bufPlayer = G.playerId; bufDpr = dpr;
     bufGen = ownerDirty ? -1 : gen;
@@ -256,9 +365,11 @@ AOH.Render = (function () {
     if (!m) return;
 
     if (ownerDirty) {
-      if (performance.now() - lastOutline > 120) {
-        rebuildOutlines(); ownerDirty = false; lastOutline = performance.now();
-      } else needsDraw = true;
+      _pm('rebuildOutlines', rebuildOutlines);
+      ownerDirty = false; dirtyCountries.clear();
+    } else if (dirtyCountries.size) {
+      _pm('rebuildOutlines', () => rebuildOutlinesFor(dirtyCountries));
+      dirtyCountries.clear();
     }
 
     ctx.save();
@@ -485,6 +596,6 @@ AOH.Render = (function () {
     ctx.closePath();
   }
 
-  return { init, resize, fit, markDirty, redraw, provinceAt, pan, zoomAt, centerOn,
+  return { PROF, init, resize, fit, markDirty, markDirtyStats, markDirtyDiplo, redraw, provinceAt, pan, zoomAt, centerOn,
            setHighlight, pushArrow, cam, w2s, s2w, provColor };
 })();

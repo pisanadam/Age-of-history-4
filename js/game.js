@@ -158,28 +158,32 @@ AOH.Game = (function () {
     return { kind: rng.pick(kinds), a: col, b: sec, c: acc };
   }
 
+  /* Flags live in one lossless-WebP sprite: a single decode instead of ~270 SVG
+     rasterisations, and the CSS var keeps the image data out of every style attribute. */
   const _flagURL = {};
   function flagURL(code) {
     if (_flagURL[code] !== undefined) return _flagURL[code];
-    const svg = AOH.FLAGS && AOH.FLAGS.svg[code];
-    // single quotes: this string is interpolated into style="..." attributes
-    return _flagURL[code] = svg
-      ? "center/100% 100% no-repeat url('data:image/svg+xml," +
-        encodeURIComponent(svg).replace(/'/g, '%27') + "')"
-      : null;
+    const F = AOH.FLAGS;
+    const i = F && F.idx ? F.idx[code] : undefined;
+    if (i === undefined) return _flagURL[code] = null;
+    const col = i % F.cols, row = (i / F.cols) | 0;
+    const px = F.cols > 1 ? (col / (F.cols - 1)) * 100 : 0;
+    const py = F.rows > 1 ? (row / (F.rows - 1)) * 100 : 0;
+    return _flagURL[code] = px.toFixed(3) + '% ' + py.toFixed(3) + '%/' +
+      (F.cols * 100) + '% ' + (F.rows * 100) + '% no-repeat var(--flagspr)';
   }
   /* Resolve a real flag for a state: period standards first, then the default. */
   function flagFor(name, year) {
     const F = AOH.FLAGS; if (!F || !name) return null;
     const e = F.era[name];
-    if (e && year >= e[1] && year <= e[2] && F.svg[e[0]]) return { code: e[0] };
+    if (e && year >= e[1] && year <= e[2] && F.idx[e[0]] !== undefined) return { code: e[0] };
     const c = F.byName[name];
-    return c && F.svg[c] ? { code: c } : null;
+    return c && F.idx[c] !== undefined ? { code: c } : null;
   }
   function flagByA3(a3) {
     const F = AOH.FLAGS; if (!F || !a3) return null;
     const c = F.a3[String(a3).toUpperCase()];
-    return c && F.svg[c] ? { code: c } : null;
+    return c && F.idx[c] !== undefined ? { code: c } : null;
   }
 
   function flagCSS(f) {
@@ -216,6 +220,7 @@ AOH.Game = (function () {
     const p = P(pid);
     if (p.waste && cid >= 0) return;          // wasteland cannot be owned
     if (p.owner === cid) return;
+    const prevOwner = p.owner;
     if (p.owner >= 0) {
       const old = C(p.owner);
       const i = old.provinces.indexOf(pid);
@@ -229,7 +234,7 @@ AOH.Game = (function () {
       if (c.capital < 0) c.capital = pid;
       c.alive = true;
     }
-    AOH.Render && AOH.Render.markDirty();
+    AOH.Render && AOH.Render.markDirty(pid, [prevOwner, cid]);
   }
 
   function killCountry(cid, byWhom) {
@@ -387,7 +392,7 @@ AOH.Game = (function () {
       atkC.warExh = Math.min(100, atkC.warExh + 2);
     }
     computeAll();
-    AOH.Render && AOH.Render.markDirty();
+    AOH.Render && AOH.Render.markDirtyStats();
     return res;
   }
 
@@ -412,7 +417,7 @@ AOH.Game = (function () {
     p.buildings.push(bid);
     if (bid === 'fort') p.fort = Math.min(6, p.fort + 1);
     computeCountry(c);
-    AOH.Render && AOH.Render.markDirty();
+    AOH.Render && AOH.Render.markDirtyStats();
     return true;
   }
 
@@ -442,12 +447,12 @@ AOH.Game = (function () {
     G.stats.warsDeclared++;
     C(a).stability = Math.max(0, C(a).stability - 4);
     if (!silent) log('⚔ ' + C(a).name + ' → ' + C(b).name + ' savaş ilan etti', 'e');
+    AOH.Render && AOH.Render.markDirtyDiplo();
     // allies join
     for (const c of alive()) {
       if (c.id === a || c.id === b) continue;
       if (allied(c.id, b) && !atWar(c.id, a)) { rel(c.id, a).war = true; if (!silent) log('🤝 ' + c.name + ', ' + C(b).name + ' yanında savaşa girdi'); }
     }
-    AOH.Render && AOH.Render.markDirty();
     return true;
   }
   function makePeace(a, b, silent) {
@@ -457,7 +462,7 @@ AOH.Game = (function () {
     C(a).warExh = Math.max(0, C(a).warExh - 25);
     C(b).warExh = Math.max(0, C(b).warExh - 25);
     if (!silent) log('🕊 ' + C(a).name + ' ile ' + C(b).name + ' barış imzaladı');
-    AOH.Render && AOH.Render.markDirty();
+    AOH.Render && AOH.Render.markDirtyDiplo();
     return true;
   }
   function setAlly(a, b, on) {
@@ -630,7 +635,11 @@ AOH.Game = (function () {
       let growth = 0.006 * (1 + c.tech.admin * 0.02) * (1 - p.unrest * 0.07) * (p.dev / 4 + 0.6);
       if (p.owner === G.playerId && G.cheats.fastGrowth) growth *= 6;
       p.pop = Math.round(p.pop * (1 + U.clamp(growth, -0.02, 0.05)));
-      if (p.unrest > 0 && !(p.owner === G.playerId && G.cheats.noUnrest)) p.unrest = Math.max(0, p.unrest - 0.5);
+      if (p.unrest > 0 && !(p.owner === G.playerId && G.cheats.noUnrest)) {
+        const hatched = p.unrest >= 3;
+        p.unrest = Math.max(0, p.unrest - 0.5);
+        if (hatched !== (p.unrest >= 3)) AOH.Render && AOH.Render.markDirty(p.id);
+      }
       if (p.religion !== c.religion) {
         if (p.owner === G.playerId && G.cheats.autoConvert) p.religion = c.religion;
         else {
@@ -648,7 +657,7 @@ AOH.Game = (function () {
     G.turn++; G.year += G.ypt;
     computeAll();
     checkVictory();
-    AOH.Render && AOH.Render.markDirty();
+    AOH.Render && AOH.Render.markDirtyStats();
     if (onDone) onDone();
   }
 
