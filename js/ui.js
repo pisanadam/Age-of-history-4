@@ -16,6 +16,7 @@ AOH.UI = (function () {
     $('#spClose').onclick = () => { sidePanel = null; refresh(); };
     $('#btnEndTurn').onclick = doEndTurn;
     $('#btnMenu').onclick = () => AOH.Main.openMenu(true);
+    setupFullscreen();
     $('#btnSandbox').onclick = () => AOH.Sandbox.toggle();
     $('#btnCheats').onclick = () => AOH.Cheats.toggle();
     document.querySelectorAll('#bottombar [data-panel]').forEach(b => {
@@ -182,6 +183,39 @@ AOH.UI = (function () {
     AOH.Render.setHighlight(set.size ? { provs: set, col: 'rgba(240,214,143,.55)' } : null);
   }
 
+  /* ══════════ tam ekran ══════════
+     iPhone'da Safari sayfayı tam ekrana alamaz (yalnızca video), o yüzden düğme
+     desteklenmeyen tarayıcıda hiç görünmüyor. */
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  function fsSupported() {
+    const d = document.documentElement;
+    return !!(d.requestFullscreen || d.webkitRequestFullscreen);
+  }
+  function toggleFullscreen() {
+    if (!fsSupported()) return;
+    const d = document.documentElement;
+    const p = fsEl()
+      ? (document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen())
+      : (d.requestFullscreen ? d.requestFullscreen() : d.webkitRequestFullscreen());
+    // Chrome reddederse (izin yok, iframe) sessiz kalmasın
+    if (p && p.catch) p.catch(() => toast('Tarayıcı tam ekrana izin vermedi', 'warn'));
+  }
+  function setupFullscreen() {
+    if (!fsSupported()) return;                 // düğmeler hidden kalır
+    const btns = [$('#btnFull'), $('#btnFullMenu')].filter(Boolean);
+    btns.forEach(b => { b.hidden = false; b.onclick = toggleFullscreen; });
+    const sync = () => {
+      const on = !!fsEl();
+      btns.forEach(b => {
+        b.classList.toggle('on', on);
+        b.title = (on ? 'Tam ekrandan çık' : 'Tam ekran') + ' (T)';
+      });
+    };
+    document.addEventListener('fullscreenchange', sync);
+    document.addEventListener('webkitfullscreenchange', sync);
+    sync();
+  }
+
   /* ══════════ keyboard ══════════ */
   function bindKeys() {
     document.addEventListener('keydown', e => {
@@ -202,6 +236,7 @@ AOH.UI = (function () {
       else if (k === 'm') { const i = D.MAPMODES.findIndex(m => m.id === g().G.mapMode); g().G.mapMode = D.MAPMODES[(i + 1) % D.MAPMODES.length].id; AOH.Render.markDirty(); refresh(); }
       else if (k >= '1' && k <= '9') { const m = D.MAPMODES[+k - 1]; if (m) { g().G.mapMode = m.id; AOH.Render.markDirty(); refresh(); } }
       else if (k === 'f') { AOH.Render.fit(); }
+      else if (k === 't') toggleFullscreen();
       else if (k === 'c') { const p = g().player(); if (p && p.capital >= 0) AOH.Render.centerOn(p.capital); }
       else if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
         const step = 60;

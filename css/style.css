@@ -46,6 +46,7 @@ kbd{font:600 10px var(--f-ui);background:rgba(0,0,0,.35);border:1px solid rgba(2
 }
 .icon-btn:hover{background:rgba(224,182,87,.14);color:var(--gold);border-color:var(--gold-b)}
 .icon-btn.sm{width:26px;height:26px;font-size:12px;border-radius:6px}
+.icon-btn.on{background:rgba(224,182,87,.18);color:var(--gold);border-color:var(--gold-b)}
 .gold-btn{
   font:700 13px var(--f-ui);letter-spacing:.3px;padding:9px 18px;border-radius:9px;
   background:linear-gradient(180deg,#e6c069,#b98e3d);color:#241a06;
@@ -156,6 +157,15 @@ kbd{font:600 10px var(--f-ui);background:rgba(0,0,0,.35);border:1px solid rgba(2
   border-top:1px solid var(--line);backdrop-filter:blur(10px);
 }
 .bb-group{display:flex;gap:5px;align-items:center;overflow-x:auto;scrollbar-width:none}
+/* min-width:0 yoksa esnek kutu içeriğinden dar olamaz ve grup çubuğun dışına taşar.
+   Dar bir masaüstü penceresinde solda harita modları kendi içinde kayar, sağdaki
+   panel düğmeleri hep görünür kalır. Telefonda çubuğun tamamı zaten tek sıra
+   halinde kaydığı için bu kural oraya girmiyor. */
+@media(min-width:861px){
+  .bb-group{min-width:0}
+  #mapModes{flex:0 1 auto}
+  #bottombar>.bb-group:last-child{flex:none}
+}
 .bb-group::-webkit-scrollbar{display:none}
 .bb-spacer{flex:1}
 .tool-btn{
@@ -271,6 +281,7 @@ input[type=range]{width:100%;accent-color:var(--gold);cursor:pointer;height:20px
   -webkit-background-clip:text;background-clip:text;color:transparent}
 .brand-sub{margin:0;color:var(--ink3);font-size:12px;letter-spacing:1.5px;text-transform:uppercase}
 #menuStage{overflow-y:auto;padding:2px}
+#btnFullMenu{position:absolute;top:14px;right:14px;z-index:6}
 .menu-foot{position:absolute;bottom:12px;left:0;right:0;text-align:center;
   font-size:10.5px;color:#4d5a6d;letter-spacing:.4px;padding:0 16px}
 

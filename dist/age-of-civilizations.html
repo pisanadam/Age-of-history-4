@@ -56,6 +56,7 @@ kbd{font:600 10px var(--f-ui);background:rgba(0,0,0,.35);border:1px solid rgba(2
 }
 .icon-btn:hover{background:rgba(224,182,87,.14);color:var(--gold);border-color:var(--gold-b)}
 .icon-btn.sm{width:26px;height:26px;font-size:12px;border-radius:6px}
+.icon-btn.on{background:rgba(224,182,87,.18);color:var(--gold);border-color:var(--gold-b)}
 .gold-btn{
   font:700 13px var(--f-ui);letter-spacing:.3px;padding:9px 18px;border-radius:9px;
   background:linear-gradient(180deg,#e6c069,#b98e3d);color:#241a06;
@@ -166,6 +167,15 @@ kbd{font:600 10px var(--f-ui);background:rgba(0,0,0,.35);border:1px solid rgba(2
   border-top:1px solid var(--line);backdrop-filter:blur(10px);
 }
 .bb-group{display:flex;gap:5px;align-items:center;overflow-x:auto;scrollbar-width:none}
+/* min-width:0 yoksa esnek kutu içeriğinden dar olamaz ve grup çubuğun dışına taşar.
+   Dar bir masaüstü penceresinde solda harita modları kendi içinde kayar, sağdaki
+   panel düğmeleri hep görünür kalır. Telefonda çubuğun tamamı zaten tek sıra
+   halinde kaydığı için bu kural oraya girmiyor. */
+@media(min-width:861px){
+  .bb-group{min-width:0}
+  #mapModes{flex:0 1 auto}
+  #bottombar>.bb-group:last-child{flex:none}
+}
 .bb-group::-webkit-scrollbar{display:none}
 .bb-spacer{flex:1}
 .tool-btn{
@@ -281,6 +291,7 @@ input[type=range]{width:100%;accent-color:var(--gold);cursor:pointer;height:20px
   -webkit-background-clip:text;background-clip:text;color:transparent}
 .brand-sub{margin:0;color:var(--ink3);font-size:12px;letter-spacing:1.5px;text-transform:uppercase}
 #menuStage{overflow-y:auto;padding:2px}
+#btnFullMenu{position:absolute;top:14px;right:14px;z-index:6}
 .menu-foot{position:absolute;bottom:12px;left:0;right:0;text-align:center;
   font-size:10.5px;color:#4d5a6d;letter-spacing:.4px;padding:0 16px}
 
@@ -458,6 +469,7 @@ input[type=range]{width:100%;accent-color:var(--gold);cursor:pointer;height:20px
   <header id="topbar" hidden>
     <div class="tb-left">
       <button class="icon-btn" id="btnMenu" title="Menü (Esc)">☰</button>
+      <button class="icon-btn" id="btnFull" title="Tam ekran (T)" hidden>⛶</button>
       <div class="flag-chip" id="tbFlag"></div>
       <div class="tb-country">
         <div class="tb-cname" id="tbName">—</div>
@@ -560,6 +572,7 @@ input[type=range]{width:100%;accent-color:var(--gold);cursor:pointer;height:20px
   <!-- ══════════════ MAIN MENU ══════════════ -->
   <div id="menu" class="overlay">
     <div class="menu-bg"></div>
+    <button class="icon-btn" id="btnFullMenu" title="Tam ekran (T)" hidden>⛶</button>
     <div class="menu-inner">
       <div class="brand">
         <div class="brand-mark">⚔</div>
@@ -3468,6 +3481,7 @@ AOH.UI = (function () {
     $('#spClose').onclick = () => { sidePanel = null; refresh(); };
     $('#btnEndTurn').onclick = doEndTurn;
     $('#btnMenu').onclick = () => AOH.Main.openMenu(true);
+    setupFullscreen();
     $('#btnSandbox').onclick = () => AOH.Sandbox.toggle();
     $('#btnCheats').onclick = () => AOH.Cheats.toggle();
     document.querySelectorAll('#bottombar [data-panel]').forEach(b => {
@@ -3634,6 +3648,39 @@ AOH.UI = (function () {
     AOH.Render.setHighlight(set.size ? { provs: set, col: 'rgba(240,214,143,.55)' } : null);
   }
 
+  /* ══════════ tam ekran ══════════
+     iPhone'da Safari sayfayı tam ekrana alamaz (yalnızca video), o yüzden düğme
+     desteklenmeyen tarayıcıda hiç görünmüyor. */
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+  function fsSupported() {
+    const d = document.documentElement;
+    return !!(d.requestFullscreen || d.webkitRequestFullscreen);
+  }
+  function toggleFullscreen() {
+    if (!fsSupported()) return;
+    const d = document.documentElement;
+    const p = fsEl()
+      ? (document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen())
+      : (d.requestFullscreen ? d.requestFullscreen() : d.webkitRequestFullscreen());
+    // Chrome reddederse (izin yok, iframe) sessiz kalmasın
+    if (p && p.catch) p.catch(() => toast('Tarayıcı tam ekrana izin vermedi', 'warn'));
+  }
+  function setupFullscreen() {
+    if (!fsSupported()) return;                 // düğmeler hidden kalır
+    const btns = [$('#btnFull'), $('#btnFullMenu')].filter(Boolean);
+    btns.forEach(b => { b.hidden = false; b.onclick = toggleFullscreen; });
+    const sync = () => {
+      const on = !!fsEl();
+      btns.forEach(b => {
+        b.classList.toggle('on', on);
+        b.title = (on ? 'Tam ekrandan çık' : 'Tam ekran') + ' (T)';
+      });
+    };
+    document.addEventListener('fullscreenchange', sync);
+    document.addEventListener('webkitfullscreenchange', sync);
+    sync();
+  }
+
   /* ══════════ keyboard ══════════ */
   function bindKeys() {
     document.addEventListener('keydown', e => {
@@ -3654,6 +3701,7 @@ AOH.UI = (function () {
       else if (k === 'm') { const i = D.MAPMODES.findIndex(m => m.id === g().G.mapMode); g().G.mapMode = D.MAPMODES[(i + 1) % D.MAPMODES.length].id; AOH.Render.markDirty(); refresh(); }
       else if (k >= '1' && k <= '9') { const m = D.MAPMODES[+k - 1]; if (m) { g().G.mapMode = m.id; AOH.Render.markDirty(); refresh(); } }
       else if (k === 'f') { AOH.Render.fit(); }
+      else if (k === 't') toggleFullscreen();
       else if (k === 'c') { const p = g().player(); if (p && p.capital >= 0) AOH.Render.centerOn(p.capital); }
       else if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
         const step = 60;
@@ -5956,6 +6004,7 @@ AOH.Main = (function () {
           <div class="kv"><span>Harita modu değiştir</span><b>M / 1-9</b></div>
           <div class="kv"><span>Haritayı sığdır</span><b>F</b></div>
           <div class="kv"><span>Başkente git</span><b>C</b></div>
+          <div class="kv"><span>Tam ekran</span><b>T</b></div>
           <div class="kv"><span>Kaydır</span><b>WASD / Oklar / sürükle</b></div>
           <div class="kv"><span>Yakınlaş</span><b>Tekerlek / +−</b></div>
           <div class="kv"><span>Sandbox</span><b>F2</b></div>

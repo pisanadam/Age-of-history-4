@@ -145,6 +145,7 @@ AOH.Main = (function () {
           <div class="kv"><span>Harita modu değiştir</span><b>M / 1-9</b></div>
           <div class="kv"><span>Haritayı sığdır</span><b>F</b></div>
           <div class="kv"><span>Başkente git</span><b>C</b></div>
+          <div class="kv"><span>Tam ekran</span><b>T</b></div>
           <div class="kv"><span>Kaydır</span><b>WASD / Oklar / sürükle</b></div>
           <div class="kv"><span>Yakınlaş</span><b>Tekerlek / +−</b></div>
           <div class="kv"><span>Sandbox</span><b>F2</b></div>

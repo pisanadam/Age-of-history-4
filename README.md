@@ -176,6 +176,7 @@ Telefon ve tablette tam oynanabilir:
 | `M` / `1`–`9` | Harita modu |
 | `F` | Haritayı ekrana sığdır |
 | `C` | Başkente git |
+| `T` | Tam ekran (üst çubuktaki ⛶ düğmesi de aynı işi yapar) |
 | `W A S D` / oklar / sürükle | Kaydır |
 | Tekerlek / `+` `−` | Yakınlaş–uzaklaş |
 | `F2` | Sandbox editörü |
