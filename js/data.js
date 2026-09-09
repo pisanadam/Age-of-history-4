@@ -15,16 +15,25 @@ AOH.D = (function () {
   };
   const TERRAIN_KEYS = Object.keys(TERRAIN);
 
+  /* Gerçek dinler, gerçek adlarıyla. Sıra kabaca tarihseldir ve son sıradaki
+     laiklik prosedürel haritalarda dağıtılmaz (bkz. mapgen.js). */
   const RELIGION = [
-    { id: 0, name: 'Pagan İnançlar', col: '#8d6e63', ic: '🗿', tol: 0.9 },
-    { id: 1, name: 'Şamanizm',       col: '#7e9a6f', ic: '🪶', tol: 1.0 },
-    { id: 2, name: 'Güneş Kültü',    col: '#e2a33b', ic: '☀️', tol: 0.8 },
-    { id: 3, name: 'Tek Tanrıcılık', col: '#e8e2d0', ic: '✝️', tol: 0.75 },
-    { id: 4, name: 'Hilal İnancı',   col: '#4fa77e', ic: '☪️', tol: 0.8 },
-    { id: 5, name: 'Dharma Yolu',    col: '#d97b3a', ic: '☸️', tol: 1.1 },
-    { id: 6, name: 'Gök Tanrı',      col: '#5aa9e6', ic: '🌌', tol: 0.95 },
-    { id: 7, name: 'Atalar Kültü',   col: '#a55a8a', ic: '🏺', tol: 1.0 },
-    { id: 8, name: 'Laik / Seküler', col: '#9aa7b8', ic: '⚛️', tol: 1.25 }
+    { id: 0,  name: 'Paganizm',                 col: '#8d6e63', ic: '🗿' },
+    { id: 1,  name: 'Animizm',                  col: '#86b58f', ic: '🌿' },
+    { id: 2,  name: 'Şamanizm',                 col: '#6d8f5e', ic: '🪶' },
+    { id: 3,  name: 'Antik Yakın Doğu',         col: '#b08028', ic: '🌅' },
+    { id: 4,  name: 'Yahudilik',                col: '#4a76c9', ic: '✡️' },
+    { id: 5,  name: 'Zerdüştlük',               col: '#c0392b', ic: '🔥' },
+    { id: 6,  name: 'Hristiyanlık',             col: '#e8e2d0', ic: '✝️' },
+    { id: 7,  name: 'İslam',                    col: '#2f9e6b', ic: '☪️' },
+    { id: 8,  name: 'Hinduizm',                 col: '#f0862a', ic: '🕉️' },
+    { id: 9,  name: 'Budizm',                   col: '#f2d05a', ic: '☸️' },
+    { id: 10, name: 'Konfüçyanizm',             col: '#a8506e', ic: '🏮' },
+    { id: 11, name: 'Şintoizm',                 col: '#e0728f', ic: '⛩️' },
+    { id: 12, name: 'Tengricilik',              col: '#5aa9e6', ic: '🌌' },
+    { id: 13, name: 'Afrika Gelenekleri',       col: '#9a5fbf', ic: '🥁' },
+    { id: 14, name: 'Yerli Amerikan İnançları', col: '#b0524a', ic: '🌞' },
+    { id: 15, name: 'Laiklik',                  col: '#9aa7b8', ic: '⚛️' }
   ];
 
   const IDEOLOGY = [

@@ -107,7 +107,10 @@ veri setinin kendi `BORDERPRECISION` alanı da bunu kabul eder.
 
 Aşağıdakiler tarihsel kayıt değil, oynanabilirlik için üretilmiş **yaklaşımlardır**:
 
-* **Din dağılımı** — bölge + yıl kurallarına göre hesaplanır (ör. 640 sonrası Batı Asya → Hilal İnancı).
+* **Din dağılımı** — gerçek dinlerin gerçek adlarıyla, ama il verisinden değil; BM alt bölgesi,
+  koordinat ve yıla bakan kurallardan hesaplanır (ör. 640 sonrası Batı Asya → İslam, 380 öncesi
+  Avrupa → Paganizm, 650 öncesi İran → Zerdüştlük). Dönüşümler gerçekte onlarca yıla yayılır;
+  buradaki tarihler keskin eşiklerdir.
 * **Kaynaklar** — bir avuç gerçek bölge (Basra Körfezi petrolü, Güney Afrika altını, Baharat
   Adaları…) dışında arazi tipine göre dağıtılır.
 * **Nüfus** — günümüz ülke nüfusu illere alana göre bölünür, sonra o dönemin dünya nüfusu

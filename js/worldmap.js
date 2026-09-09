@@ -71,41 +71,91 @@ AOH.WorldMap = (function () {
     return [-180 + cx * Wd.step, Wd.latTop - cy * Wd.step];
   }
 
-  /* religion is approximated from sub-region and date, not shipped per province */
+  /* Din, il başına veri olarak gelmiyor: BM alt bölgesi, koordinat ve yıla göre
+     yaklaşık olarak atanıyor. Tarihsel bir yaklaşımdır, kesin bir harita değil —
+     dönüşümler gerçekte sınır çizgisiyle değil, onlarca yılda ilerler. */
+  /* Natural Earth birkaç oluşuma alt bölge yazmıyor — Batı Şeria, Gazze, Makedonya,
+     Cebelitarık, Gine-Bissau, Esvatini, Makao, Kıbrıs'taki üsler… — ve bunlar aşağıdaki
+     dallardan hiçbirine düşmediği için haritada pagan kalıyordu. Koordinattan bir
+     bölge türetiyoruz. */
+  function guessSub(lat, lon) {
+    const b = (la0, la1, lo0, lo1) => lat >= la0 && lat <= la1 && lon >= lo0 && lon <= lo1;
+    if (b(34.5, 35.8, 32, 34.7)) return 'Southern Europe';            // Kıbrıs
+    if (b(12, 43, 25, 63)) return 'Western Asia';
+    if (b(34, 72, -25, 45)) return lat > 55 ? 'Northern Europe' : (lon > 20 ? 'Eastern Europe' : 'Western Europe');
+    if (b(15, 37, -18, 36)) return 'Northern Africa';
+    if (b(-36, 15, -20, 52)) return 'Middle Africa';
+    if (b(36, 56, 46, 76)) return 'Central Asia';
+    if (b(-10, 40, 60, 92)) return 'Southern Asia';
+    if (b(20, 55, 92, 150)) return 'Eastern Asia';
+    if (b(-11, 20, 92, 155)) return 'South-Eastern Asia';
+    if (lon < -30) return lat > 13 ? 'Northern America' : 'South America';
+    if (lat < -10 && lon >= 110) return 'Australia and New Zealand';
+    return 'Other';
+  }
+
   function religionFor(sub, lat, lon, year) {
-    const PAGAN = 0, SHAMAN = 1, SUN = 2, MONO = 3, CRESCENT = 4, DHARMA = 5, SKY = 6, ANC = 7, SEC = 8;
+    const PAGAN = 0, ANIMIST = 1, SHAMAN = 2, NEAREAST = 3, JEWISH = 4, ZORO = 5,
+          CHRIST = 6, ISLAM = 7, HINDU = 8, BUDDHA = 9, CONFUCIAN = 10, SHINTO = 11,
+          TENGRI = 12, AFRICAN = 13, AMERIND = 14, SECULAR = 15;
+    const box = (la0, la1, lo0, lo1) => lat >= la0 && lat <= la1 && lon >= lo0 && lon <= lo1;
+    if (!sub || sub === 'Other') sub = guessSub(lat, lon);
+
     if (/Europe/.test(sub)) {
-      if (year < 350) return PAGAN;
-      if (year >= 1960 && /Northern|Western/.test(sub)) return SEC;
-      return MONO;
+      // Rusya BM şemasında Avrupa sayılıyor, ama Sibirya Rus yayılmasına kadar şamanist
+      if (lon > 60) return year > 1600 ? CHRIST : SHAMAN;
+      if (year < 380) return PAGAN;                                   // Roma, Kelt, Cermen
+      if (/Eastern|Northern/.test(sub) && year < 1000) return PAGAN;  // kuzey geç hristiyanlaştı
+      if (year >= 1960 && /Northern|Western/.test(sub)) return SECULAR;
+      return CHRIST;
     }
     if (sub === 'Western Asia' || sub === 'Northern Africa') {
-      if (year < 340) return lon < 36 && lat > 30 ? PAGAN : SUN;
-      if (year < 640) return MONO;
-      return CRESCENT;
+      // Yahuda krallığı, sonra 1948'den itibaren İsrail
+      if (box(29.5, 33.5, 34, 36.5) && ((year >= -900 && year < 640) || year >= 1948)) return JEWISH;
+      if (year < 330) return box(36, 42, 26, 45) ? PAGAN : NEAREAST;  // Anadolu / Mısır-Mezopotamya
+      if (year < 640) return box(12, 31, 34, 60) ? PAGAN : CHRIST;    // Arabistan çok tanrıcılığı / Bizans, Kıpti
+      return ISLAM;
     }
-    if (sub === 'Central Asia') return year < 950 ? SKY : CRESCENT;
+    if (sub === 'Central Asia') {
+      if (year < 550) return ZORO;                                    // Soğd
+      if (year < 950) return TENGRI;                                  // Türk kağanlıkları
+      return ISLAM;
+    }
     if (sub === 'Southern Asia') {
-      if (year > 1200 && (lon < 76 || lat > 31)) return CRESCENT;
-      return DHARMA;
+      if (box(25, 40, 44, 64)) return year < 650 ? ZORO : ISLAM;      // İran
+      if (box(5.5, 10, 79, 82)) return year < -250 ? ANIMIST : BUDDHA; // Sri Lanka
+      if (box(-1, 8, 72, 74)) return year > 1153 ? ISLAM : BUDDHA;    // Maldivler
+      if (box(27, 36, 88, 99)) return year > 700 ? BUDDHA : ANIMIST;  // Tibet, Bhutan
+      if (year > 1947 && box(22, 33, 74.5, 89)) return HINDU;         // 1947 bölünmesinden sonra Hindistan
+      if (year > 1000 && box(24, 40, 60, 78)) return ISLAM;           // Afganistan, İndus, Delhi
+      if (year > 1200 && (lon < 76 || lat > 31)) return ISLAM;        // Delhi, Babür kuzeyi
+      if (year < -1500) return ANIMIST;
+      return HINDU;
     }
-    if (sub === 'Eastern Asia') return year > 1949 && lon > 100 && lon < 125 ? SEC : ANC;
+    if (sub === 'Eastern Asia') {
+      if (box(30, 46, 129, 146)) return SHINTO;                       // Japonya
+      if (box(33, 43, 124, 131)) return year > 1400 ? CONFUCIAN : (year > 372 ? BUDDHA : SHAMAN);
+      if (box(27, 37, 78, 100)) return year > 700 ? BUDDHA : ANIMIST; // Tibet
+      if (box(41, 53, 87, 122)) return year > 1580 ? BUDDHA : TENGRI; // Moğolistan
+      if (year > 1949 && box(20, 45, 100, 125)) return SECULAR;
+      return year < -500 ? ANIMIST : CONFUCIAN;                       // Çin
+    }
     if (sub === 'South-Eastern Asia') {
-      if (year > 1400 && lat < 8 && lon > 95) return CRESCENT;
-      return year < 200 ? SHAMAN : DHARMA;
+      if (year > 1565 && box(5, 20, 117, 127)) return CHRIST;         // Filipinler
+      if (year > 1400 && lat < 8 && lon > 95) return ISLAM;           // Malaya, Endonezya
+      return year < 200 ? ANIMIST : BUDDHA;
     }
     if (/Africa/.test(sub)) {
-      if (lat > 9 && lat < 19 && year > 1100) return CRESCENT;
-      if (lon > 35 && lon < 43 && lat > 4 && lat < 16 && year > 350) return MONO;
-      if (year > 1900 && lat < 5) return MONO;
-      return SHAMAN;
+      if (lat > 9 && lat < 19 && year > 1100) return ISLAM;           // Sahel
+      if (box(4, 16, 35, 43) && year > 350) return CHRIST;            // Habeşistan
+      if (year > 1900 && lat < 5) return CHRIST;                      // sömürge misyonları
+      return AFRICAN;
     }
     if (/America|Caribbean/.test(sub)) {
-      const andes = lat > -25 && lat < 25 && lon > -110 && lon < -60;
-      if (year > 1600) return MONO;
-      return andes ? SUN : SHAMAN;
+      if (year > 1550 && lat < 33) return CHRIST;                      // İber sömürgeleri
+      return year > 1700 ? CHRIST : AMERIND;
     }
-    if (/Australia|Melanesia|Micronesia|Polynesia/.test(sub)) return year > 1850 ? MONO : SHAMAN;
+    if (/Australia|Melanesia|Micronesia|Polynesia/.test(sub)) return year > 1850 ? CHRIST : ANIMIST;
     return PAGAN;
   }
 

@@ -27,7 +27,7 @@ npx serve .                 # http://localhost:3000
 ```
 
 **Tek dosya sürümü:** `dist/age-of-civilizations.html` — CSS, tüm JS ve gerçek dünya verisi
-içine gömülü, ~693 KB (gzip ~319 KB), tek başına çalışır. Arkadaşına yollamak veya bir yere yüklemek için bunu kullan.
+içine gömülü, ~700 KB (gzip ~321 KB), tek başına çalışır. Arkadaşına yollamak veya bir yere yüklemek için bunu kullan.
 Kaynak dosyaları değiştirdikten sonra `node build.js` ile yeniden üret.
 
 ---
@@ -80,7 +80,10 @@ Kaynak dosyaları değiştirdikten sonra `node build.js` ile yeniden üret.
 - Ekonomi: nüfus, gelişmişlik, arazi, kaynak ve **10 yapı** üzerinden gelir; ordu + idare bakımı;
   hazine eksiye düşerse askerler firar eder
 - **4 teknoloji dalı** (İdare, Ekonomi, Askeri, Denizcilik) — kademeli maliyet artışı
-- **9 din** + devlet dini, dini dönüşüm, dini birlik ↔ istikrar ilişkisi
+- **16 gerçek din** (Paganizm, Animizm, Şamanizm, Antik Yakın Doğu, Yahudilik, Zerdüştlük,
+  Hristiyanlık, İslam, Hinduizm, Budizm, Konfüçyanizm, Şintoizm, Tengricilik, Afrika
+  Gelenekleri, Yerli Amerikan İnançları, Laiklik) + devlet dini, dini dönüşüm,
+  dini birlik ↔ istikrar ilişkisi
 - **12 yönetim biçimi**, istikrar, savaş yorgunluğu, huzursuzluk
 - Diplomasi: savaş ilanı, barış, ittifak (müttefikler savaşa katılır), hediye, tabiyet, ateşkes, görüş puanı
 - **Kurulabilir medeniyetler (formable)**: bölge / kıta / dünya hedeflerini tamamlayınca yeni ad,
