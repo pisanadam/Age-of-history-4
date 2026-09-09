@@ -4,7 +4,7 @@ AOH.UI = (function () {
   const g = () => AOH.Game;
   const $ = s => document.querySelector(s);
   const el = {};
-  let sidePanel = null, moveFrom = -1, pendingOffers = [];
+  let sidePanel = null, moveFrom = -1, moveAmount = 0, pendingOffers = [];
 
   function boot() {
     ['topbar', 'bottombar', 'provPanel', 'sidePanel', 'mapTip', 'toasts', 'modal', 'modalBox',
@@ -163,7 +163,10 @@ AOH.UI = (function () {
 
     if (moveFrom >= 0 && pid !== moveFrom) {
       const err = g().canMove(moveFrom, pid, G.playerId);
-      if (!err) { openMoveDialog(moveFrom, pid); return; }
+      if (!err) { sendTroops(moveFrom, pid); return; }
+      // the only thing standing between us and an attack is a war declaration: ask once
+      const b = g().P(pid);
+      if (err === 'Önce savaş ilan etmelisiniz' && b.owner >= 0) { confirmWarAttack(moveFrom, pid, b.owner); return; }
       toast(err, 'bad');
       return;
     }
@@ -175,12 +178,58 @@ AOH.UI = (function () {
     refresh();
   }
 
+  /* Selecting one of your provinces arms it: the neighbours it can reach light up and
+     the panel's slider says how many go. Clicking a lit province sends them — no dialog,
+     no confirmation step. */
   function armMove(pid) {
     const G = g().G;
     moveFrom = pid;
     const p = g().P(pid);
+    moveAmount = g().freeTroops(p);
     const set = new Set(p.neighbors.filter(n => !g().canMove(pid, n, G.playerId)));
     AOH.Render.setHighlight(set.size ? { provs: set, col: 'rgba(240,214,143,.55)' } : null);
+    AOH.Render.ensureVisible(pid, panelInset());
+  }
+
+  /* Where the panels currently sit, so the map can dodge them. */
+  function panelInset() {
+    const pp = el.provPanel, phone = innerWidth <= 860;
+    const r = pp && !pp.hidden ? pp.getBoundingClientRect() : null;
+    if (phone) return { top: 56, bottom: r ? innerHeight - r.top : Math.round(innerHeight * 0.46) };
+    return { top: 60, bottom: 80, left: r ? r.right : 330 };
+  }
+
+  function sendTroops(from, to) {
+    const a = g().P(from), b = g().P(to), me = g().player();
+    const free = g().freeTroops(a);
+    const amount = U.clamp(moveAmount || free, 1, free);
+    const hostile = b.owner >= 0 && b.owner !== me.id;
+    const res = g().moveTroops(from, to, amount);
+    if (!res || !res.ok) { toast('Hareket başarısız', 'bad'); return; }
+    AOH.Render.pushArrow(from, to, hostile ? '#e05c5c' : '#e0b657');
+    if (res.type === 'battle') showBattle(res, a, b);
+    else if (res.type === 'occupy') toast('🏳️ ' + b.name + ' ele geçirildi', 'good');
+    // keep the province armed while it still has troops to spend, so attacks can chain
+    const left = g().freeTroops(a);
+    if (left > 0) armMove(from);
+    else { moveFrom = -1; AOH.Render.setHighlight(null); }
+    refresh();
+  }
+
+  function confirmWarAttack(from, to, cid) {
+    const c = g().C(cid), me = g().player();
+    modal({
+      title: '⚔ ' + c.name,
+      body: `<p style="margin:0">${U.esc(c.name)} ile savaşta değilsin. Saldırmak için savaş ilan edilmeli.</p>
+        <div class="hint" style="margin-top:9px">Görüş ${g().opinion(me.id, cid).toFixed(0)} · İstikrar −4 · müttefikleri savaşa katılabilir.</div>`,
+      actions: [
+        { label: 'Vazgeç', cls: 'btn', fn: () => { } },
+        { label: 'Savaş ilan et ve saldır', cls: 'btn bad', fn: () => {
+            g().declareWar(me.id, cid);
+            sendTroops(from, to);
+          } }
+      ]
+    });
   }
 
   /* ══════════ tam ekran ══════════
@@ -346,13 +395,13 @@ AOH.UI = (function () {
     const mine = own && me && own.id === me.id;
     el.ppName.textContent = p.name + (p.sea ? ' Denizi' : '');
 
-    let h = '';
+    let h = '', army = '';        // the army block is built below but shown first
     h += `<div class="sec"><div class="row" style="gap:9px;align-items:center">
       <div class="flag-chip" style="width:32px;height:23px;background:${own ? g().flagCSS(own.flag) : '#3a4655'}"></div>
       <div class="grow"><b>${own ? U.esc(own.name) : 'Sahipsiz Topraklar'}</b>
       <div class="muted tiny">${t.ic} ${t.name}${p.region >= 0 && G.regions[p.region] ? ' · ' + U.esc(G.regions[p.region].name) : ''}</div></div>
       ${own && me && own.id !== me.id ? `<button class="btn tiny" data-act="inspect" data-c="${own.id}">İncele</button>` : ''}
-    </div></div>`;
+    </div></div><!--army-->`;
 
     if (!p.sea) {
       const rel = D.RELIGION[p.religion];
@@ -377,6 +426,21 @@ AOH.UI = (function () {
 
     if (mine && !p.sea) {
       const free = g().freeTroops(p);
+      /* The army block sits first and carries the slider itself: pick a number, click a
+         neighbour, they go. That is the whole loop — no send-mode button, no dialog. */
+      const amt = U.clamp(moveAmount || free, free ? 1 : 0, free);
+      army = `<div class="sec"><div class="sec-t">Ordu ${U.fmt(p.troops)}${p.moved ? ` · ${p.moved} hareket etti` : ''}</div>` +
+        (free > 0 ? `<div class="rng-row"><input type="range" id="mvRange" min="1" max="${free}" value="${amt}">
+            <output id="mvOut">${amt}</output></div>
+          <div class="row" style="margin-top:5px">
+            <button class="btn tiny grow" data-mvfrac=".25">%25</button>
+            <button class="btn tiny grow" data-mvfrac=".5">%50</button>
+            <button class="btn tiny grow" data-mvfrac=".75">%75</button>
+            <button class="btn tiny grow" data-mvfrac="1">Tümü</button>
+          </div>
+          <div class="hint" style="margin-top:6px">Işıklı komşu ile tıkla — askerler oraya gider, düşmansa saldırır.</div>`
+        : `<div class="muted tiny">Bu ilde bu tur hareket edebilecek asker yok.</div>`) + `</div>`;
+
       const cost = g().recruitCost(p), cap = g().maxRecruit(p);
       const canAfford = Math.floor(me.gold / cost);
       const maxN = Math.max(0, Math.min(cap, G.cheats.infGold ? cap : canAfford));
@@ -390,6 +454,13 @@ AOH.UI = (function () {
         <div class="muted tiny" style="margin-top:4px">Birim maliyet ${cost.toFixed(1)}🪙 · İnsan gücü tavanı ${U.fmt(cap)}</div>
       </div>`;
 
+      const devCost = g().developCost(p);
+      h += `<div class="sec"><div class="sec-t">Gelişmişlik ${p.dev} / 10</div>
+        <div class="row"><button class="btn grow" id="devBtn" ${g().canDevelop(p) ? '' : 'disabled'}>
+          ⚒ Geliştir · ${devCost}🪙</button></div>
+        <div class="muted tiny" style="margin-top:4px">${p.dev >= 10 ? 'Bu il tam gelişmiş.'
+          : 'Gelir ve nüfus artışını yükseltir.'}</div></div>`;
+
       h += `<div class="sec"><div class="sec-t">İnşa Et</div><div class="grid2">` +
         D.BUILDING.filter(b => b.id !== 'harbor' || p.coastal).map(b => {
           const have = p.buildings.indexOf(b.id) >= 0;
@@ -398,13 +469,6 @@ AOH.UI = (function () {
             ${b.ic} ${b.name}<br><span class="muted">${have ? 'mevcut' : c2 + '🪙'}</span></button>`;
         }).join('') + `</div></div>`;
 
-      h += `<div class="sec"><div class="sec-t">Ordu</div>
-        <div class="row">
-          <button class="btn grow ${moveFrom === pid ? 'warn' : ''}" id="moveBtn" ${free <= 0 ? 'disabled' : ''}>
-            ${moveFrom === pid ? '⨯ Hareketi iptal et' : '➤ Ordu gönder (' + free + ')'}</button>
-        </div>
-        <div class="muted tiny" style="margin-top:4px">Komşu ili seçip asker miktarını belirleyin.</div>
-      </div>`;
     } else if (own && me && own.id !== me.id && !p.sea) {
       const war = g().atWar(me.id, own.id);
       h += `<div class="sec"><div class="sec-t">İlişki</div>
@@ -417,7 +481,8 @@ AOH.UI = (function () {
           <button class="btn tiny" data-act="diplo" data-c="${own.id}">Diplomasi</button>
         </div></div>`;
     }
-    el.ppBody.innerHTML = h;
+    // ordering: who owns it, what its army can do, then the numbers
+    el.ppBody.innerHTML = h.replace('<!--army-->', army);
 
     // wire
     const rr = el.ppBody.querySelector('#recRange'), ro = el.ppBody.querySelector('#recOut');
@@ -430,16 +495,23 @@ AOH.UI = (function () {
         else toast('Yetersiz altın', 'bad');
       };
     }
+    const db = el.ppBody.querySelector('#devBtn');
+    if (db) db.onclick = () => {
+      if (g().develop(pid)) { toast('⚒ Gelişmişlik ' + g().P(pid).dev, 'good'); refresh(); }
+      else toast('Yetersiz altın', 'bad');
+    };
     el.ppBody.querySelectorAll('[data-build]').forEach(b => b.onclick = () => {
       if (g().build(pid, b.dataset.build)) { toast('İnşa edildi', 'good'); refresh(); }
       else toast('Yetersiz altın', 'bad');
     });
-    const mb = el.ppBody.querySelector('#moveBtn');
-    if (mb) mb.onclick = () => {
-      if (moveFrom === pid) { moveFrom = -1; AOH.Render.setHighlight(null); }
-      else armMove(pid);
-      refresh();
-    };
+    const mv = el.ppBody.querySelector('#mvRange'), mo = el.ppBody.querySelector('#mvOut');
+    if (mv) {
+      const sync = () => { moveAmount = +mv.value; mo.textContent = mv.value; };
+      mv.oninput = sync; sync();
+      el.ppBody.querySelectorAll('[data-mvfrac]').forEach(btn => btn.onclick = () => {
+        mv.value = Math.max(1, Math.round(+mv.max * parseFloat(btn.dataset.mvfrac))); sync();
+      });
+    }
     el.ppBody.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
       const cid = +b.dataset.c;
       if (b.dataset.act === 'war') confirmWar(cid);
@@ -449,73 +521,13 @@ AOH.UI = (function () {
   }
 
   /* ══════════ move dialog ══════════ */
-  function openMoveDialog(from, to) {
-    const a = g().P(from), b = g().P(to), me = g().player();
-    const free = g().freeTroops(a);
-    let amount = free;                       // kept outside the DOM: the modal is gone by the time fn() runs
-    const hostile = b.owner >= 0 && b.owner !== me.id;
-    const def = hostile ? b.troops * g().provDefense(b) : 0;
-    modal({
-      title: hostile && b.troops > 0 ? '⚔ Saldırı: ' + b.name : '➤ Hareket: ' + b.name,
-      body: `
-        <div class="battle">
-          <div class="side"><b>${U.esc(a.name)}</b><div class="num" id="mvA">${free}</div><div class="muted tiny">gönderilecek</div></div>
-          <div class="vs">VS</div>
-          <div class="side"><b>${U.esc(b.name)}</b><div class="num">${b.troops}</div>
-            <div class="muted tiny">${hostile ? 'savunma ×' + g().provDefense(b).toFixed(2) : 'dost il'}</div></div>
-        </div>
-        <div class="rng-row"><input type="range" id="mvR" min="1" max="${free}" value="${free}"><output id="mvO">${free}</output></div>
-        <div class="row" style="margin-top:8px;justify-content:center">
-          <button class="btn tiny" data-frac=".25">%25</button>
-          <button class="btn tiny" data-frac=".5">%50</button>
-          <button class="btn tiny" data-frac=".75">%75</button>
-          <button class="btn tiny" data-frac="1">Tümü</button>
-        </div>
-        ${hostile && b.troops > 0 ? `<div class="hint" style="margin-top:10px">Tahmini savaş gücü: seninki <b id="mvPow">—</b> · savunma <b>${def.toFixed(0)}</b></div>` : ''}`,
-      actions: [
-        { label: 'Vazgeç', cls: 'btn', fn: () => { } },
-        { label: hostile && b.troops > 0 ? 'Saldır' : 'Gönder', cls: 'btn ' + (hostile ? 'bad' : 'primary'), keep: false,
-          fn: () => {
-            const res = g().moveTroops(from, to, amount);
-            AOH.Render.pushArrow(from, to, hostile ? '#e05c5c' : '#e0b657');
-            if (res && res.type === 'battle') showBattle(res, a, b);
-            else if (res && res.type === 'occupy') toast('🏳️ ' + b.name + ' ele geçirildi', 'good');
-            moveFrom = -1; AOH.Render.setHighlight(null);
-            refresh();
-          } }
-      ],
-      onOpen: () => {
-        const r = document.getElementById('mvR'), o = document.getElementById('mvO'),
-          A = document.getElementById('mvA'), pw = document.getElementById('mvPow');
-        const sync = () => {
-          amount = +r.value;
-          o.textContent = r.value; A.textContent = r.value;
-          if (pw) pw.textContent = (amount * (1 + me.tech.military * 0.075) * D.IDEOLOGY[me.ideology].mil).toFixed(0);
-        };
-        r.oninput = sync; sync();
-        document.querySelectorAll('[data-frac]').forEach(btn => btn.onclick = () => {
-          r.value = Math.max(1, Math.floor(free * parseFloat(btn.dataset.frac))); sync();
-        });
-      }
-    });
-  }
-
+  /* One popup per attack made a ten-province turn unplayable; the outcome goes to a
+     toast and the full numbers stay in the log. */
   function showBattle(res, a, b) {
     g().log((res.win ? '⚔ Zafer: ' : '🛡 Yenilgi: ') + a.name + ' → ' + b.name +
       ' (kayıp ' + res.atkLost + ' / ' + res.defLost + ')', res.win ? 'k' : 'e');
-    modal({
-      title: res.win ? '🏆 Zafer!' : '💀 Saldırı Püskürtüldü',
-      body: `<div class="battle">
-          <div class="side ${res.win ? 'win' : 'lose'}"><b>Saldıran</b><div class="num">${res.atkStart}</div>
-            <div class="muted tiny">kayıp ${res.atkLost}</div></div>
-          <div class="vs">⚔</div>
-          <div class="side ${res.win ? 'lose' : 'win'}"><b>Savunan</b><div class="num">${res.defStart}</div>
-            <div class="muted tiny">kayıp ${res.defLost}</div></div>
-        </div>
-        <p style="text-align:center;margin:0">${res.win
-          ? U.esc(b.name) + ' ele geçirildi.' : U.esc(b.name) + ' savunmasını korudu.'}</p>`,
-      actions: [{ label: 'Devam', cls: 'gold-btn', fn: () => { } }]
-    });
+    toast((res.win ? '⚔ ' + b.name + ' düştü' : '🛡 ' + b.name + ' direndi') +
+      ' · kayıp ' + res.atkLost + ' / ' + res.defLost, res.win ? 'good' : 'bad');
   }
 
   /* ══════════ side panels ══════════ */

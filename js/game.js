@@ -251,7 +251,9 @@ AOH.Game = (function () {
   function provIncome(p) {
     if (p.owner < 0 || p.sea || p.waste) return 0;
     const c = C(p.owner), t = terrainOf(p);
-    let v = (p.pop / 10000) * 1.6 * t.inc * (1 + p.dev * 0.12);
+    // development carries more of the income than it used to, so paying to develop a
+    // province is worth something; the base is trimmed to keep world income about level
+    let v = (p.pop / 10000) * 1.45 * t.inc * (1 + p.dev * 0.18);
     for (const b of p.buildings) { const B = D.BUILDING.find(x => x.id === b); if (B && B.inc) v *= 1 + B.inc; }
     if (p.resource >= 0) v *= D.RESOURCE[p.resource].inc;
     v *= 1 + c.tech.economy * 0.055;
@@ -276,6 +278,26 @@ AOH.Game = (function () {
     if (G.cheats.maxFort && p.owner === G.playerId) d *= 2.5;
     return d;
   }
+  /* Paying to develop a province: the only way, besides waiting on the random tick,
+     to raise a province's development — it lifts both its income and its population
+     growth. Cost climbs with the level so late upgrades stay a real decision. */
+  function developCost(p) { return Math.round(55 * (1 + p.dev * 0.6)); }
+  function canDevelop(p) {
+    if (!p || p.sea || p.waste || p.owner < 0 || p.dev >= 10) return false;
+    const c = C(p.owner);
+    return !!c && (c.gold >= developCost(p) || (p.owner === G.playerId && G.cheats.infGold));
+  }
+  function develop(pid) {
+    const p = P(pid);
+    if (!canDevelop(p)) return false;
+    const c = C(p.owner);
+    if (!(p.owner === G.playerId && G.cheats.infGold)) c.gold -= developCost(p);
+    p.dev++;
+    computeCountry(c);
+    AOH.Render && AOH.Render.markDirtyStats();
+    return true;
+  }
+
   function recruitCost(p) {
     const c = C(p.owner);
     let base = 9 - c.tech.economy * 0.12;
@@ -725,6 +747,7 @@ AOH.Game = (function () {
     G, P, C, player, alive, log, rel, relKey, atWar, allied, opinion, REL,
     newGame, setOwner, killCountry, computeAll, computeCountry,
     provIncome, provManpower, provDefense, recruitCost, maxRecruit, terrainOf,
+    developCost, canDevelop, develop,
     canMove, moveTroops, battle, recruit, build, techCost, investTech, freeTroops,
     declareWar, makePeace, setAlly, gift, vassalize, annexAll, evalOffer,
     buildFormables, formableProgress, canForm, form, releaseNation,

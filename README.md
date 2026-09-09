@@ -27,7 +27,7 @@ npx serve .                 # http://localhost:3000
 ```
 
 **Tek dosya sürümü:** `dist/age-of-civilizations.html` — CSS, tüm JS ve gerçek dünya verisi
-içine gömülü, ~700 KB (gzip ~321 KB), tek başına çalışır. Arkadaşına yollamak veya bir yere yüklemek için bunu kullan.
+içine gömülü, ~703 KB (gzip ~322 KB), tek başına çalışır. Arkadaşına yollamak veya bir yere yüklemek için bunu kullan.
 Kaynak dosyaları değiştirdikten sonra `node build.js` ile yeniden üret.
 
 ---
@@ -79,6 +79,8 @@ Kaynak dosyaları değiştirdikten sonra `node build.js` ile yeniden üret.
   arazi savunması × kale seviyesi × savunanın teknolojisi
 - Ekonomi: nüfus, gelişmişlik, arazi, kaynak ve **10 yapı** üzerinden gelir; ordu + idare bakımı;
   hazine eksiye düşerse askerler firar eder
+- **İl geliştirme**: altın karşılığı gelişmişlik seviyesi (0–10) satın alınır — gelir ve nüfus
+  artışı yükselir, maliyet her seviyede artar
 - **4 teknoloji dalı** (İdare, Ekonomi, Askeri, Denizcilik) — kademeli maliyet artışı
 - **16 gerçek din** (Paganizm, Animizm, Şamanizm, Antik Yakın Doğu, Yahudilik, Zerdüştlük,
   Hristiyanlık, İslam, Hinduizm, Budizm, Konfüçyanizm, Şintoizm, Tengricilik, Afrika
@@ -187,8 +189,11 @@ Telefon ve tablette tam oynanabilir:
 | `Ctrl+Z` / `Ctrl+Y` | Sandbox geri / ileri al |
 | Sağ tık / `Esc` | Seçimi iptal · menü |
 
-**Ordu göndermek:** kendi ilini seç → *Ordu gönder* → altın çerçeveyle işaretlenen komşu ile tıkla →
-asker miktarını kaydır → *Gönder* / *Saldır*.
+**Ordu göndermek:** kendi ilini seç → panelin en üstündeki kaydıraçtan kaç asker gideceğini ayarla
+(%25 / %50 / %75 / Tümü kısayolları var) → altın çerçeveyle işaretlenen komşu ile tıkla. Askerler o
+anda gider, düşman iliyse savaş anında çözülür ve sonuç bildirim olarak düşer. İl hâlâ asker
+barındırıyorsa seçili kalır, arka arkaya saldırabilirsin. Savaşta olmadığın bir devletin iline
+tıklarsan tek onayla savaş ilan edip saldırırsın.
 
 ---
 
@@ -227,9 +232,12 @@ Chromium'da 1600×900, `deviceScaleFactor=1` ile ölçülmüştür:
 
 | Harita | İl | Kurulum | 5 tur (mantık) | Tur sonrası kare | FPS |
 |---|---|---|---|---|---|
-| Gerçek Dünya | 3.701 | ~400 ms | ~295 ms | 226 ms (önce 396) | 47–61 |
-| Prosedürel Normal | 1.026 | ~520 ms | ~83 ms | 111 ms (önce 189) | 56–61 |
-| Prosedürel Devasa | 2.964 | ~980 ms | ~260 ms | 212 ms (önce 416) | 50–61 |
+| Gerçek Dünya | 3.701 | ~330 ms | ~240 ms | 189 ms (önce 396) | 50–61 |
+| Prosedürel Normal | 1.026 | ~390 ms | ~64 ms | 95 ms (önce 189) | 60–61 |
+| Prosedürel Devasa | 2.964 | ~740 ms | ~210 ms | 176 ms (önce 416) | 55–61 |
+
+Yakınlaşmışken tur sonu kareleri **11–21 ms**'ye iner: değişen illerin dikdörtgenleri
+tutulduğu için, ekranda görünmeyen bir cephedeki savaş rasteri yeniden kurdurmaz.
 
 Her kare, görünen alanı + %45 pay kapsayan önbelleğe alınmış bir rasterden tek `drawImage`
 ile çizilir; kaydırma ve yakınlaştırma binlerce il yolunu yeniden çizmez. Ordu rozetleri
@@ -244,7 +252,10 @@ opak bir kopya, sınırlar saydam bir bindirme) ve sonuç tam çizimle **piksel 
 aynıdır** — 1600×900 ekran görüntüsü karşılaştırmasında fark 0 pikseldir.
 
 Sahiplik değişince yalnızca toprak kazanan/kaybeden devletlerin sınır çizgisi yeniden
-izlenir; kalanlar önbellekteki yolu korur. Rasterin *değişen kısmını* yamamak da denendi
+izlenir; kalanlar önbellekteki yolu korur. Ayrıca değişen her ilin dikdörtgeni tutulur:
+hiçbiri rasterin kapsadığı alana değmiyorsa kare hiç yeniden kurulmaz — dünyanın öbür
+ucundaki savaş, kendi sınırına yakınlaşmış oyuncuya hiçbir şeye mal olmaz. Bu bir yama
+değil: ya tam çizim yapılır ya da hiç, dolayısıyla sonuç yine birebir aynı. Rasterin *değişen kısmını* yamamak da denendi
 ama tam çizimle asla birebir örtüşmedi (küçük bir il için ~277 piksel sapma), bu yüzden
 geri alındı: sessizce kayan bir harita, yavaş bir haritadan kötüdür.
 

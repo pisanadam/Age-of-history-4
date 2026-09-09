@@ -128,11 +128,11 @@ AOH.Main = (function () {
     } else if (stage === 'help') {
       st.innerHTML = `<div class="panel-box" style="text-align:left">
         <div class="sec-t">Temel Oynanış</div>
-        <p>Her tur illerinde <b>asker toplar</b>, <b>yapı inşa eder</b>, <b>teknolojiye yatırım</b> yapar ve ordularını komşu illere gönderirsin. Kendi ilini seç → <i>Ordu gönder</i> → altın çerçeveli komşu ile tıkla → asker miktarını belirle.</p>
+        <p>Her tur illerinde <b>asker toplar</b>, <b>yapı inşa eder</b>, <b>teknolojiye yatırım</b> yapar ve ordularını komşu illere gönderirsin. Kendi ilini seç → panelin en üstündeki kaydıraçtan asker sayısını ayarla → altın çerçeveli komşu ile tıkla. Asker o anda gider; düşman iliyse savaş hemen çözülür. Savaşta olmadığın bir devlete tıklarsan tek onayla savaş ilan edip saldırırsın.</p>
         <div class="sec-t">Savaş</div>
         <p>Saldırı gücü askerin × askeri teknoloji × yönetim biçimi; savunma ise arazi, kale seviyesi ve savunanın teknolojisiyle çarpılır. Kazanırsan il el değiştirir, kaybedersen gönderdiğin ordu yok olur. Bir ilden çıkan asker o tur tekrar hareket edemez.</p>
         <div class="sec-t">Ekonomi & İstikrar</div>
-        <p>Gelir nüfus, gelişmişlik, arazi, kaynak ve yapılara bağlıdır. Ordu bakımı gelirden düşer; hazine eksiye düşerse askerler firar eder. Devlet dininden farklı iller daha az gelir üretir ve istikrarı düşürür.</p>
+        <p>Gelir nüfus, gelişmişlik, arazi, kaynak ve yapılara bağlıdır. Bir ilin panelinden <b>Geliştir</b> diyerek altın karşılığı gelişmişliğini yükseltebilirsin; bu hem geliri hem nüfus artışını besler. Ordu bakımı gelirden düşer; hazine eksiye düşerse askerler firar eder. Devlet dininden farklı iller daha az gelir üretir ve istikrarı düşürür.</p>
         <div class="sec-t">Kurulabilir Medeniyetler</div>
         <p>Bir bölgenin veya kıtanın yeterli kısmını ele geçirince yeni bir medeniyet kurabilir, ad/renk/bayrak değiştirip teknoloji bonusu alırsın.</p>
         <div class="sec-t">Sandbox (F2)</div>

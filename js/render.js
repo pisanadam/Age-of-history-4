@@ -7,6 +7,9 @@ AOH.Render = (function () {
   const dirtyCountries = new Set();  // countries whose border outline needs re-tracing
   let buf = null, bctx = null, bufScale = 0, bufGen = -1, bufMode = '', bufPlayer = -2, bufDpr = 0;
   let bufRect = null;
+  let dirtyAll = true;                   // does the whole raster have to be redrawn?
+  const dirtyRects = [];                 // bboxes that changed since the last raster
+  const DIRTY_CAP = 512;                 // past this many, redraw rather than test each
   let base = null, basectx = null, baseKey = '', baseLand = null;   // ocean + landmass shadow
   let bord = null, bordctx = null, bordOn = false;                 // province borders, over the fills
   const colCache = new Map(); let colGen = -1, colMode = '';
@@ -37,8 +40,14 @@ AOH.Render = (function () {
   function markDirty(pid, cids) {
     gen++;
     needsDraw = true;
-    if (pid === undefined) { ownerDirty = true; dirtyCountries.clear(); return; }
+    if (pid === undefined) { ownerDirty = true; dirtyAll = true; dirtyCountries.clear(); return; }
     colCache.delete(pid);
+    /* Remember each changed province's rect. A war on the far side of the world should
+       not cost a raster rebuild while you are looking at your own border — and one
+       union box would not do, since a world war's changes span the globe. */
+    const p = g().P(pid);
+    if (!p || dirtyRects.length >= DIRTY_CAP) dirtyAll = true;
+    else dirtyRects.push(p.bbox);
     if (cids) for (const c of cids) if (c >= 0) dirtyCountries.add(c);
   }
 
@@ -87,6 +96,22 @@ AOH.Render = (function () {
     cam.x += before[0] - after[0]; cam.y += before[1] - after[1];
     needsDraw = true;
   }
+  /* Pan just enough to get a province out from behind the panels — on a phone the
+     province sheet covers the lower half, and the neighbour you are meant to tap next
+     is often under it. */
+  function ensureVisible(pid, inset) {
+    const p = g().P(pid); if (!p) return;
+    const i = inset || {}, m = 46;
+    const s = w2s(p.cx, p.cy);
+    const x0 = (i.left || 0) + m, x1 = cw - (i.right || 0) - m;
+    const y0 = (i.top || 0) + m, y1 = ch - (i.bottom || 0) - m;
+    if (x1 <= x0 || y1 <= y0) return;
+    let dx = 0, dy = 0;
+    if (s[0] < x0) dx = x0 - s[0]; else if (s[0] > x1) dx = x1 - s[0];
+    if (s[1] < y0) dy = y0 - s[1]; else if (s[1] > y1) dy = y1 - s[1];
+    if (dx || dy) pan(dx, dy);
+  }
+
   function centerOn(pid) {
     const p = g().P(pid); if (!p) return;
     cam.x = p.cx; cam.y = p.cy;
@@ -329,11 +354,15 @@ AOH.Render = (function () {
     const cx1 = Math.min(v1[0], m.W), cy1 = Math.min(v1[1], m.H);
     const covers = bufRect && cx0 >= bufRect[0] - 1e-6 && cy0 >= bufRect[1] - 1e-6 &&
                               cx1 <= bufRect[2] + 1e-6 && cy1 <= bufRect[3] + 1e-6;
-    const stale = !buf || bufGen !== gen || bufMode !== G.mapMode || bufPlayer !== G.playerId ||
+    const other = !buf || bufMode !== G.mapMode || bufPlayer !== G.playerId ||
       bufDpr !== dpr || !covers || Math.abs(bs - bufScale) / (bufScale || 1) > 0.25;
-    if (!stale) return true;
+    // a bumped generation only matters if what changed is inside the raster's rect
+    const genStale = bufGen !== gen && (dirtyAll ||
+      dirtyRects.some(bb => bb[2] >= rx0 && bb[0] <= rx1 && bb[3] >= ry0 && bb[1] <= ry1));
+    if (!other && !genStale) { bufGen = gen; return true; }
 
     PROF.t.fullRebuilds = (PROF.t.fullRebuilds || 0) + 1;
+    PROF.t[other ? 'rebuildOther' : 'rebuildGen'] = (PROF.t[other ? 'rebuildOther' : 'rebuildGen'] || 0) + 1;
     if (!buf) { buf = document.createElement('canvas'); bctx = buf.getContext('2d'); }
     buf.width = Math.max(1, Math.round((rx1 - rx0) * bs));
     buf.height = Math.max(1, Math.round((ry1 - ry0) * bs));
@@ -354,6 +383,7 @@ AOH.Render = (function () {
     bufRect = [rx0, ry0, rx1, ry1];
     bufScale = bs; bufMode = G.mapMode; bufPlayer = G.playerId; bufDpr = dpr;
     bufGen = ownerDirty ? -1 : gen;
+    dirtyAll = false; dirtyRects.length = 0;
     return true;
   }
 
@@ -597,5 +627,5 @@ AOH.Render = (function () {
   }
 
   return { PROF, init, resize, fit, markDirty, markDirtyStats, markDirtyDiplo, redraw, provinceAt, pan, zoomAt, centerOn,
-           setHighlight, pushArrow, cam, w2s, s2w, provColor };
+           setHighlight, pushArrow, cam, w2s, s2w, provColor, ensureVisible };
 })();
