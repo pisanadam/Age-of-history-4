@@ -3,7 +3,7 @@ AOH.Render = (function () {
   const U = AOH.util, D = AOH.D;
   let cv, ctx, dpr = 1, cw = 0, ch = 0;
   const cam = { x: 0, y: 0, z: 1, minZ: .2, maxZ: 9 };
-  let needsDraw = true, ownerDirty = true, lastOutline = 0, gen = 0;
+  let needsDraw = true, ownerDirty = true, lastOutline = 0, gen = 0, camMoved = 0;
   const dirtyCountries = new Set();  // countries whose border outline needs re-tracing
   let buf = null, bctx = null, bufScale = 0, bufGen = -1, bufMode = '', bufPlayer = -2, bufDpr = 0;
   let bufRect = null;
@@ -17,6 +17,7 @@ AOH.Render = (function () {
   let highlight = null;                // {provs:Set, col}
   let arrows = [];                     // transient move arrows
   const g = () => AOH.Game;
+  const now = () => performance.now();
 
   function init(canvas) {
     cv = canvas; ctx = cv.getContext('2d', { alpha: false });
@@ -87,14 +88,14 @@ AOH.Render = (function () {
     const m = g().G.map; if (!m) return;
     cam.x = U.clamp(cam.x - dx / cam.z, -m.W * .15, m.W * 1.15);
     cam.y = U.clamp(cam.y - dy / cam.z, -m.H * .15, m.H * 1.15);
-    needsDraw = true;
+    camMoved = performance.now(); needsDraw = true;
   }
   function zoomAt(sx, sy, factor) {
     const before = s2w(sx, sy);
     cam.z = U.clamp(cam.z * factor, cam.minZ, cam.maxZ);
     const after = s2w(sx, sy);
     cam.x += before[0] - after[0]; cam.y += before[1] - after[1];
-    needsDraw = true;
+    camMoved = performance.now(); needsDraw = true;
   }
   /* Pan just enough to get a province out from behind the panels — on a phone the
      province sheet covers the lower half, and the neighbour you are meant to tap next
@@ -262,7 +263,7 @@ AOH.Render = (function () {
     });
 
     c.lineJoin = 'round';
-    c.strokeStyle = 'rgba(8,14,20,.42)';
+    c.strokeStyle = 'rgba(8,14,20,.52)';
     c.lineWidth = Math.max(0.35, 0.9 / z);
     // one stroke over the cached union beats ~3.7k individual stroke() calls
     _pm('provBorders', () => {
@@ -324,7 +325,7 @@ AOH.Render = (function () {
       const b = bordctx;
       b.setTransform(bs, 0, 0, bs, -rx0 * bs, -ry0 * bs);
       b.lineJoin = 'round';
-      b.strokeStyle = 'rgba(8,14,20,.42)';
+      b.strokeStyle = 'rgba(8,14,20,.52)';
       b.lineWidth = Math.max(0.35, 0.9 / z);
       b.stroke(m.borderPath);
     }
@@ -337,14 +338,23 @@ AOH.Render = (function () {
      and zooming cost one drawImage instead of re-stroking thousands of province paths. */
   function ensureBuffer(v0, v1) {
     const G = g().G, m = G.map;
-    const bdpr = Math.min(dpr, 1.25);
+    /* The raster is drawn at the display's own resolution: anything less and the blit
+       has to stretch it, which is what made province borders look soft. */
+    const bdpr = dpr;
     const vw = v1[0] - v0[0], vh = v1[1] - v0[1];
-    const M = 0.45;
+    let bs = cam.z * bdpr;
+    const MAXPIX = 18e6;
+
+    /* Pixel budget goes to sharpness first: when the raster would be too big, give up
+       pan margin (a rebuild) before giving up resolution (a blurry map). */
+    const cvw = Math.min(m.W, v1[0]) - Math.max(0, v0[0]);
+    const cvh = Math.min(m.H, v1[1]) - Math.max(0, v0[1]);
+    const vpix = Math.max(1, cvw * cvh * bs * bs);
+    const M = Math.min(cw <= 860 ? 0.22 : 0.45, Math.max(0, Math.sqrt(MAXPIX / vpix) - 1) / 2);
+
     let rx0 = Math.max(0, v0[0] - vw * M), ry0 = Math.max(0, v0[1] - vh * M);
     let rx1 = Math.min(m.W, v1[0] + vw * M), ry1 = Math.min(m.H, v1[1] + vh * M);
     if (rx1 <= rx0 || ry1 <= ry0) return false;
-    let bs = cam.z * bdpr;
-    const MAXPIX = 18e6;
     const pix = (rx1 - rx0) * (ry1 - ry0) * bs * bs;
     if (pix > MAXPIX) bs *= Math.sqrt(MAXPIX / pix);
 
@@ -354,12 +364,22 @@ AOH.Render = (function () {
     const cx1 = Math.min(v1[0], m.W), cy1 = Math.min(v1[1], m.H);
     const covers = bufRect && cx0 >= bufRect[0] - 1e-6 && cy0 >= bufRect[1] - 1e-6 &&
                               cx1 <= bufRect[2] + 1e-6 && cy1 <= bufRect[3] + 1e-6;
+    const scaleOff = Math.abs(bs - bufScale) / (bufScale || 1);
     const other = !buf || bufMode !== G.mapMode || bufPlayer !== G.playerId ||
-      bufDpr !== dpr || !covers || Math.abs(bs - bufScale) / (bufScale || 1) > 0.25;
+      bufDpr !== dpr || !covers || scaleOff > 0.25;
     // a bumped generation only matters if what changed is inside the raster's rect
     const genStale = bufGen !== gen && (dirtyAll ||
       dirtyRects.some(bb => bb[2] >= rx0 && bb[0] <= rx1 && bb[3] >= ry0 && bb[1] <= ry1));
-    if (!other && !genStale) { bufGen = gen; return true; }
+    /* A raster whose scale no longer matches the camera has to be stretched to fit, and
+       a stretched map is a soft map. Mid-gesture that is the right trade — rebuilding
+       every frame of a pinch would stutter — so the sharp rebuild waits for the camera
+       to settle, and the frame keeps being redrawn until it does. */
+    const offScale = scaleOff > 0.004;
+    if (!other && !genStale && !(offScale && now() - camMoved > 150)) {
+      bufGen = gen;
+      if (offScale) needsDraw = true;
+      return true;
+    }
 
     PROF.t.fullRebuilds = (PROF.t.fullRebuilds || 0) + 1;
     PROF.t[other ? 'rebuildOther' : 'rebuildGen'] = (PROF.t[other ? 'rebuildOther' : 'rebuildGen'] || 0) + 1;
@@ -421,13 +441,32 @@ AOH.Render = (function () {
     }
 
     if (ensureBuffer(v0, v1) && bufRect) {
-      ctx.imageSmoothingQuality = 'low';
       const R = bufRect, k = buf.width / (R[2] - R[0]);
       const sx0 = U.clamp(v0[0], R[0], R[2]), sy0 = U.clamp(v0[1], R[1], R[3]);
       const sx1 = U.clamp(v1[0], R[0], R[2]), sy1 = U.clamp(v1[1], R[1], R[3]);
-      if (sx1 > sx0 && sy1 > sy0)
-        ctx.drawImage(buf, (sx0 - R[0]) * k, (sy0 - R[1]) * k, (sx1 - sx0) * k, (sy1 - sy0) * k,
-          sx0, sy0, sx1 - sx0, sy1 - sy0);
+      if (sx1 > sx0 && sy1 > sy0) {
+        /* When the raster is at display resolution the copy is 1:1, so snap it to whole
+           device pixels: no resampling, and border lines stay as crisp as they were drawn.
+           (Snapping moves the map by up to half a device pixel — invisible.) */
+        const oneToOne = Math.abs(k - cam.z * dpr) < 1e-6;
+        if (oneToOne) {
+          const px = Math.round((sx0 - R[0]) * k), py = Math.round((sy0 - R[1]) * k);
+          const pw = Math.min(buf.width - px, Math.round((sx1 - sx0) * k));
+          const ph = Math.min(buf.height - py, Math.round((sy1 - sy0) * k));
+          if (pw > 0 && ph > 0) {
+            const s0 = w2s(sx0, sy0);
+            ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.drawImage(buf, px, py, pw, ph, Math.round(s0[0] * dpr), Math.round(s0[1] * dpr), pw, ph);
+            ctx.restore();
+          }
+        } else {
+          // mid-gesture only, and it is thrown away as soon as the camera settles:
+          // 'high' resampling of a multi-megapixel raster costs more than the frame is worth
+          ctx.imageSmoothingQuality = 'low';
+          ctx.drawImage(buf, (sx0 - R[0]) * k, (sy0 - R[1]) * k, (sx1 - sx0) * k, (sy1 - sy0) * k,
+            sx0, sy0, sx1 - sx0, sy1 - sy0);
+        }
+      }
     } else {
       drawWorld(ctx, visible, cam.z, false);
     }

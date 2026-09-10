@@ -27,7 +27,7 @@ npx serve .                 # http://localhost:3000
 ```
 
 **Tek dosya sürümü:** `dist/age-of-civilizations.html` — CSS, tüm JS ve gerçek dünya verisi
-içine gömülü, ~703 KB (gzip ~322 KB), tek başına çalışır. Arkadaşına yollamak veya bir yere yüklemek için bunu kullan.
+içine gömülü, ~706 KB (gzip ~323 KB), tek başına çalışır. Arkadaşına yollamak veya bir yere yüklemek için bunu kullan.
 Kaynak dosyaları değiştirdikten sonra `node build.js` ile yeniden üret.
 
 ---
@@ -232,15 +232,22 @@ Chromium'da 1600×900, `deviceScaleFactor=1` ile ölçülmüştür:
 
 | Harita | İl | Kurulum | 5 tur (mantık) | Tur sonrası kare | FPS |
 |---|---|---|---|---|---|
-| Gerçek Dünya | 3.701 | ~330 ms | ~240 ms | 189 ms (önce 396) | 50–61 |
-| Prosedürel Normal | 1.026 | ~390 ms | ~64 ms | 95 ms (önce 189) | 60–61 |
-| Prosedürel Devasa | 2.964 | ~740 ms | ~210 ms | 176 ms (önce 416) | 55–61 |
+| Gerçek Dünya | 3.701 | ~280 ms | ~200 ms | 165 ms (önce 396) | 61 her seviyede |
+| Prosedürel Normal | 1.026 | ~350 ms | ~54 ms | 79 ms (önce 189) | 61 her seviyede |
+| Prosedürel Devasa | 2.964 | ~640 ms | ~190 ms | 167 ms (önce 416) | 61 her seviyede |
 
 Yakınlaşmışken tur sonu kareleri **11–21 ms**'ye iner: değişen illerin dikdörtgenleri
 tutulduğu için, ekranda görünmeyen bir cephedeki savaş rasteri yeniden kurdurmaz.
+Retina/telefon ekranında (dpr 2) tur sonrası kare ~230 ms, kaydırma 61 fps.
 
 Her kare, görünen alanı + %45 pay kapsayan önbelleğe alınmış bir rasterden tek `drawImage`
-ile çizilir; kaydırma ve yakınlaştırma binlerce il yolunu yeniden çizmez. Ordu rozetleri
+ile çizilir; kaydırma ve yakınlaştırma binlerce il yolunu yeniden çizmez. Raster **ekranın
+kendi çözünürlüğünde** (dpr) tutulur ve tam piksel hizasında kopyalanır: hiç yeniden
+örnekleme olmadığı için il hatları çizildiği keskinlikte kalır — kenar enerjisi ölçümünde
+%32 artış. Piksel bütçesi önce keskinliğe gider; raster fazla büyükse çözünürlük değil
+kaydırma payı kısılır. Yakınlaştırma sırasında ölçek tutmadığı sürece esnetilmiş kopya
+kullanılır (her karede yeniden kurmak hareketi takardı), kamera 150 ms durunca keskin
+sürüm geri gelir. Ordu rozetleri
 sahip rengine göre gruplanıp toplu `Path2D` ile basılır ve 420 ile sınırlanır.
 
 Raster yeniden kurulurken **sahiplikten bağımsız olan katmanlar ayrı tutulur**: okyanus +
