@@ -24,14 +24,30 @@ done
 python3 provinces.py     # GeoJSON illerini 960x372 hücreli ızgaraya çevirir
 python3 eras.py          # her dönem için il -> devlet tablosunu çıkarır
 python3 build_world.py   # arazi, nüfus, kodlama -> world.json
+python3 borders.py       # gerçek il sınırları (paylaşımlı yaylar) -> borders.json
 
-# 3) oyuna tak
+# 3) sınırları world.json'a göm
+python3 - <<'PY2'
+import json
+w = json.load(open('world.json')); b = json.load(open('borders.json'))
+w['bq'] = b['q']; w['arcs'] = b['arcs']; w['arcSides'] = b['arcSides']; w['provRings'] = b['provRings']
+json.dump(w, open('world.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+PY2
+
+# 4) oyuna tak
 { printf 'AOH.WORLD='; cat world.json; printf ';\n'; } > ../js/world-data.js
 cd .. && node build.js   # tek dosyalık sürümü tazele
 ```
 
 `raster.py` içindeki `W`, `LAT_TOP`, `LAT_BOT` değerleri ızgara çözünürlüğünü belirler.
 `W` değerini artırmak daha çok il verir ama oyunun kare hızını düşürür.
+
+Izgara **oynanışı** taşır (komşuluk, deniz illeri, fırça, tıklama ilk tahmini); **görünen
+sınır** ise `borders.py`'nin çıkardığı gerçek poligonlardan gelir. İki il arasındaki kenar
+bir kez "yay" olarak saklanır, iki il de ona referans verir — bu yüzden sadeleştirme iki
+tarafta birebir aynıdır ve aralarında boşluk açılmaz. `TOL_COAST` / `TOL_INNER` değerleri
+sadeleştirme toleransını (kıyı ~2,2 km, iç sınır ~5,5 km) belirler; küçültmek dosyayı
+büyütür. `CS` mutlaka `world.json`'daki `cs` ile aynı olmalıdır.
 
 `tr_manual.py` tarihsel devlet adlarının Türkçe karşılıklarını tutar; yeni bir ad
 çevirmek isterseniz oraya ekleyip `build_world.py`'yi yeniden çalıştırın.

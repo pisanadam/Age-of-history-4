@@ -27,7 +27,7 @@ npx serve .                 # http://localhost:3000
 ```
 
 **Tek dosya sürümü:** `dist/age-of-civilizations.html` — CSS, tüm JS ve gerçek dünya verisi
-içine gömülü, ~713 KB (gzip ~326 KB), tek başına çalışır. Arkadaşına yollamak veya bir yere yüklemek için bunu kullan.
+içine gömülü, ~1,3 MB (gzip ~717 KB), tek başına çalışır. Arkadaşına yollamak veya bir yere yüklemek için bunu kullan.
 Kaynak dosyaları değiştirdikten sonra `node build.js` ile yeniden üret.
 
 ---
@@ -35,8 +35,13 @@ Kaynak dosyaları değiştirdikten sonra `node build.js` ile yeniden üret.
 ## Ne var?
 
 ### 🌍 Gerçek dünya haritası
-- **3.301 il**, Natural Earth idari birimlerinden rasterleştirilmiş; her ilin gerçek adı var
+- **3.301 il**, Natural Earth idari birimlerinden; her ilin gerçek adı var
   (`name_tr` alanı sayesinde Türkçe: İstanbul, Ağrı, Şırnak, Hakkâri…)
+- **Sınırlar gerçek poligonlar**: iki il arasındaki kenar tek bir "yay" olarak saklanır,
+  iki il de ona referans verir — sadeleştirme iki tarafta birebir aynı olduğu için
+  aralarında boşluk açılmaz, ülke sınırı da ayrıca çizilmez (iki yakası farklı sahibe
+  düşen yay zaten ülke sınırıdır). Kıyılar ~2,2 km, iç sınırlar ~5,5 km çözünürlükte;
+  eskiden her şey 41 km'lik ızgara hücrelerinin merdiveniydi
 - **251 ülke**, gerçek nüfus tahminleri ve BM alt bölgeleri
 - Arazi tipleri gerçek coğrafyadan: Himalayalar dağ, Sahra çöl, Sibirya tundra
 - **19 tarihsel dönem**, sınırlar `historical-basemaps` veri setinden çoğunluk oyuyla atanır:
@@ -212,8 +217,8 @@ index.html          uygulama iskeleti
 css/style.css       tüm arayüz teması (koyu + altın, açık/koyu bağımsız, mobil uyumlu)
 js/rng.js           deterministik RNG (mulberry32) + sayı/renk yardımcıları
 js/flags.js         269 gerçek bayrak (tek sprite) + ülke/dönem eşlemeleri (~109 KB gzip)
-js/world-data.js    paketlenmiş gerçek dünya: 3.301 il, 19 dönem sınırı (~240 KB)
-js/worldmap.js      paketi çözüp motorun harita yapısına dönüştürür
+js/world-data.js    paketlenmiş gerçek dünya: 3.301 il, gerçek sınır yayları, 19 dönem (~816 KB)
+js/worldmap.js      paketi çözer: ızgara + yay topolojisi -> motorun harita yapısı
 js/realgame.js      dönem devletlerini kurar: renk, başkent, yönetim, din, tarihsel formable'lar
 js/data.js          arazi, din, ideoloji, kaynak, yapı, teknoloji, senaryo tabloları + isim üretici
 js/mapgen.js        gürültü, kıta maskesi, il büyütmesi, sınır izleme (marching-edge), Chaikin, k-means
@@ -228,6 +233,7 @@ js/main.js          önyükleme, ana menü, dünya kurulumu, ülke seçimi, oyun
 build.js            hepsini tek HTML dosyasına gömen derleyici
 dist/               tek dosyalık çıktı
 tools/              gerçek dünya verisini üreten Python hattı (bkz. tools/README.md)
+tools/borders.py    gerçek il sınırları: paylaşımlı yay topolojisi + sadeleştirme
 tools/flags/        bayrak paketleyici (bkz. tools/flags/README.md)
 ATTRIBUTION.md      veri kaynakları ve lisanslar — okumadan dağıtmayın
 ```
@@ -241,9 +247,9 @@ Chromium'da 1600×900, `deviceScaleFactor=1` ile ölçülmüştür:
 
 | Harita | İl | Kurulum | 5 tur (mantık) | Tur sonrası kare | FPS |
 |---|---|---|---|---|---|
-| Gerçek Dünya | 3.701 | ~280 ms | ~200 ms | 165 ms (önce 396) | 61 her seviyede |
-| Prosedürel Normal | 1.026 | ~350 ms | ~54 ms | 79 ms (önce 189) | 61 her seviyede |
-| Prosedürel Devasa | 2.964 | ~640 ms | ~190 ms | 167 ms (önce 416) | 61 her seviyede |
+| Gerçek Dünya | 3.701 | ~290 ms | ~172 ms | 178 ms (önce 396) | 61 her seviyede |
+| Prosedürel Normal | 1.026 | ~360 ms | ~40 ms | 76 ms (önce 189) | 61 her seviyede |
+| Prosedürel Devasa | 2.964 | ~650 ms | ~124 ms | 151 ms (önce 416) | 61 her seviyede |
 
 Yakınlaşmışken tur sonu kareleri **11–21 ms**'ye iner: değişen illerin dikdörtgenleri
 tutulduğu için, ekranda görünmeyen bir cephedeki savaş rasteri yeniden kurdurmaz.
@@ -267,8 +273,12 @@ hazır dokudan geri basılır. Katmanlar birebir aynı ölçek ve konumda geri k
 opak bir kopya, sınırlar saydam bir bindirme) ve sonuç tam çizimle **piksel piksel
 aynıdır** — 1600×900 ekran görüntüsü karşılaştırmasında fark 0 pikseldir.
 
-Sahiplik değişince yalnızca toprak kazanan/kaybeden devletlerin sınır çizgisi yeniden
-izlenir; kalanlar önbellekteki yolu korur. Ayrıca değişen her ilin dikdörtgeni tutulur:
+Ülke sınırı gerçek sınır yaylarından geliyor: iki yakası farklı sahibe düşen yaylar uç
+uca eklenip tek çizgi olarak çiziliyor. Bu çizgi ekranda 2–3 piksellik bir bant olduğu
+için yarım pikselden yakın noktaları atılıyor (yakınlaşınca detay geri geliyor) — kıyının
+tam çözünürlüğünü üç kez çizmek tur sonrası kareyi 295 ms yapıyordu, 173 ms'ye indi.
+Sahiplik değişince yalnızca toprak kazanan/kaybeden devletlerin sınırı yeniden kuruluyor;
+kalanlar önbellekteki yolu koruyor. Ayrıca değişen her ilin dikdörtgeni tutulur:
 hiçbiri rasterin kapsadığı alana değmiyorsa kare hiç yeniden kurulmaz — dünyanın öbür
 ucundaki savaş, kendi sınırına yakınlaşmış oyuncuya hiçbir şeye mal olmaz. Bu bir yama
 değil: ya tam çizim yapılır ya da hiç, dolayısıyla sonuç yine birebir aynı. Rasterin *değişen kısmını* yamamak da denendi

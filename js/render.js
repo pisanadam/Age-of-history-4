@@ -76,12 +76,29 @@ AOH.Render = (function () {
   const w2s = (wx, wy) => [(wx - cam.x) * cam.z + cw / 2, (wy - cam.y) * cam.z + ch / 2];
   const s2w = (sx, sy) => [(sx - cw / 2) / cam.z + cam.x, (sy - ch / 2) / cam.z + cam.y];
 
+  /* Clicks have to land on what is drawn. The grid still answers first — it is one array
+     lookup and it is right nearly everywhere — but on the real map the drawn shape is the
+     province's own polygon, so the answer is confirmed against it and, when the point sits
+     in the couple of kilometres between the two, handed to the neighbour that really
+     contains it. */
+  let hitCtx = null;
+  function inPoly(p, x, y) {
+    if (!p || p.sea || !p.path) return false;
+    if (x < p.bbox[0] || x > p.bbox[2] || y < p.bbox[1] || y > p.bbox[3]) return false;
+    if (!hitCtx) { const cv = document.createElement('canvas'); cv.width = cv.height = 4; hitCtx = cv.getContext('2d'); }
+    return hitCtx.isPointInPath(p.path, x, y);
+  }
   function provinceAt(sx, sy) {
     const m = g().G.map; if (!m) return -1;
     const [wx, wy] = s2w(sx, sy);
     const cx = Math.floor(wx / m.cs), cy = Math.floor(wy / m.cs);
     if (cx < 0 || cy < 0 || cx >= m.gw || cy >= m.gh) return -1;
-    return m.cellProv[cy * m.gw + cx];
+    const pid = m.cellProv[cy * m.gw + cx];
+    if (!m.arcs || pid < 0) return pid;
+    const G = g().G, p = G.provinces[pid];
+    if (!p || inPoly(p, wx, wy)) return pid;
+    for (const n of p.neighbors) if (inPoly(G.provinces[n], wx, wy)) return n;
+    return pid;
   }
 
   function pan(dx, dy) {
@@ -162,8 +179,81 @@ AOH.Render = (function () {
   /* ── country outline cache ── */
   const outlineModes = { political: 1, diplomacy: 1, army: 1 };
 
+  /* With the real borders the country outline is not traced at all: an arc whose two
+     sides fall to different owners *is* the border. Walk each province's arcs, keep the
+     ones the neighbour disagrees on, and the outline lands exactly on the drawn shapes —
+     no second, cell-shaped copy of the world drifting a few kilometres off the fills. */
+  function traceCountryArcs(c, T, G) {
+    // 1. which arcs are on this country's edge
+    const use = [], seen = new Set();
+    for (const pid of c.provinces) {
+      const rings = T.rings[pid];
+      if (!rings) continue;
+      for (const ring of rings) for (let r = 0; r < ring.length; r++) {
+        const a = Math.abs(ring[r]) - 1;
+        if (seen.has(a)) continue;
+        const o = T.sideA[a] === pid ? T.sideB[a] : T.sideA[a];
+        if (o >= 0) { const q = G.provinces[o]; if (q && q.owner === c.id) continue; }
+        if (T.off[a + 1] - T.off[a] < 2) continue;
+        seen.add(a); use.push(a);
+      }
+    }
+    if (!use.length) { outlines.delete(c.id); return; }
+
+    /* 2. chain them end to end. Stroked one by one they are thousands of separate
+       subpaths — slow to rasterise and dotted with round caps at every join — while
+       chained they come out as the handful of closed loops a border actually is. */
+    const at = new Map();
+    const push = (n, a) => { const l = at.get(n); if (l) l.push(a); else at.set(n, [a]); };
+    for (const a of use) { push(T.n0[a], a); push(T.n1[a], a); }
+    const used = new Set();
+    const path = new Path2D();
+    /* The outline is a 2-3 px band drawn over the fills, so it does not need the
+       coastline's full 2 km detail — at world zoom that is thousands of sub-pixel
+       segments to stroke three times over. Points closer together than about half a
+       screen pixel are dropped, and the whole thing is rebuilt when the zoom changes
+       enough to matter. */
+    const tol = Math.max(0.08, 0.55 / cam.z), tol2 = tol * tol;
+    let lx = 0, ly = 0;
+    const put = (a, fwd, first) => {
+      const s = T.off[a], e = T.off[a + 1], n = e - s;
+      for (let k = 0; k < n; k++) {
+        const i = fwd ? s + k : e - 1 - k;
+        const x = T.xs[i], y = T.ys[i];
+        if (first && k === 0) { path.moveTo(x, y); lx = x; ly = y; continue; }
+        if (k === 0) continue;                       // shared with the previous arc's end
+        if (k < n - 1) {
+          const dx = x - lx, dy = y - ly;
+          if (dx * dx + dy * dy < tol2) continue;
+        }
+        path.lineTo(x, y); lx = x; ly = y;
+      }
+    };
+    const next = (node) => {
+      const l = at.get(node);
+      if (l) for (const a of l) if (!used.has(a)) return a;
+      return -1;
+    };
+    for (const start of use) {
+      if (used.has(start)) continue;
+      used.add(start);
+      put(start, true, true);
+      let end = T.n1[start];
+      for (;;) {
+        const a = next(end);
+        if (a < 0) break;
+        used.add(a);
+        const fwd = T.n0[a] === end;
+        put(a, fwd, false);
+        end = fwd ? T.n1[a] : T.n0[a];
+      }
+    }
+    outlines.set(c.id, path);
+  }
+
   function traceCountry(c) {
     const G = g().G, m = G.map;
+    if (m.arcs) return traceCountryArcs(c, m.arcs, G);
     let total = 0;
     for (const pid of c.provinces) { const p = G.provinces[pid]; if (p) total += p.cells.length; }
     if (!total) { outlines.delete(c.id); return; }
@@ -175,9 +265,11 @@ AOH.Render = (function () {
     outlines.set(c.id, AOH.MapGen.loopsToPath(loops, m.cs, true).path);
   }
 
+  let outlineZoom = 0;
   function rebuildOutlines() {
     const G = g().G;
     outlines.clear();
+    outlineZoom = cam.z;
     if (!outlineModes[G.mapMode]) return;
     for (const c of g().alive()) if (c.provinces.length) traceCountry(c);
   }
@@ -230,7 +322,12 @@ AOH.Render = (function () {
       });
     }
 
-    _pm('fills', () => { for (let i = 0; i < list.length; i++) { const p = list[i]; c.fillStyle = colorOf(p); c.fill(p.path); } });
+    /* Sea provinces are still grid-shaped while land is a real polygon, so the sea goes
+       down first — otherwise its square cells paint over the coastline. */
+    _pm('fills', () => {
+      for (let i = 0; i < list.length; i++) { const p = list[i]; if (!p.sea) continue; c.fillStyle = colorOf(p); c.fill(p.path); }
+      for (let i = 0; i < list.length; i++) { const p = list[i]; if (p.sea) continue; c.fillStyle = colorOf(p); c.fill(p.path); }
+    });
 
     // wasteland gets a diagonal hatch so it never reads as someone's territory
     _pm('waste', () => {
@@ -413,6 +510,11 @@ AOH.Render = (function () {
     ctx.fillStyle = '#08111a';
     ctx.fillRect(0, 0, cw, ch);
     if (!m) return;
+
+    // zoomed far enough that the outline's detail level no longer fits: redo it, but
+    // only once the camera has settled, never mid-gesture
+    if (!ownerDirty && m.arcs && outlineZoom > 0 && outlines.size &&
+        Math.abs(Math.log(cam.z / outlineZoom)) > 0.5 && performance.now() - camMoved > 150) ownerDirty = true;
 
     if (ownerDirty) {
       _pm('rebuildOutlines', rebuildOutlines);

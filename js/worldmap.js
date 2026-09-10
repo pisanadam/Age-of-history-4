@@ -2,7 +2,7 @@
 AOH.WorldMap = (function () {
   const U = AOH.util, D = AOH.D;
   const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
-  let cache = null;
+  let cache = null, arcCache = null;
 
   /* ── decoding ── */
   function bytes(b64) {
@@ -31,6 +31,103 @@ AOH.WorldMap = (function () {
       out[o++] = v;
     }
     return out;
+  }
+
+  /* Gerçek il sınırları paylaşımlı "yay"lar hâlinde geliyor: iki ilin arasındaki kenar
+     bir kez saklanır, iki il de aynı noktalara referans verir. Sadeleştirme iki tarafta
+     birebir aynı olduğu için aralarında boşluk açılmaz; ülke sınırı da ayrıca çizilmez,
+     iki yakası farklı sahibe düşen yaylar zaten ülke sınırıdır. */
+  function decodeArcs(Wd) {
+    const q = Wd.bq, k = 1 / q;
+    const ab = bytes(Wd.arcs);
+    let i = 0;
+    const rd = () => {                       // zigzag varint
+      let v = 0, sh = 0, c;
+      do { c = ab[i++]; v += (c & 127) * Math.pow(2, sh); sh += 7; } while (c & 128);
+      return (v & 1) ? -(v + 1) / 2 : v / 2;
+    };
+    const nArcs = rd();
+    const off = new Int32Array(nArcs + 1);
+    const head = i;
+    let total = 0;                            // first pass: how many points in all
+    for (let a = 0; a < nArcs; a++) {
+      const n = rd();
+      off[a + 1] = off[a] + n;
+      total += n;
+      for (let p = 0; p < n * 2; p++) rd();
+    }
+    const xs = new Float32Array(total), ys = new Float32Array(total);
+    i = head;
+    for (let a = 0, o = 0; a < nArcs; a++) {
+      const n = rd();
+      let x = 0, y = 0;
+      for (let p = 0; p < n; p++) {
+        x += rd(); y += rd();
+        xs[o] = x * k; ys[o] = y * k; o++;
+      }
+    }
+    // which province lies on each side (-1 = open sea / outside)
+    const sb = bytes(Wd.arcSides);
+    let j = 0;
+    const rds = () => { let v = 0, sh = 0, c; do { c = sb[j++]; v += (c & 127) * Math.pow(2, sh); sh += 7; } while (c & 128); return (v & 1) ? -(v + 1) / 2 : v / 2; };
+    const sideA = new Int32Array(nArcs), sideB = new Int32Array(nArcs);
+    for (let a = 0; a < nArcs; a++) { sideA[a] = rds() - 1; sideB[a] = rds() - 1; }
+    // per province: rings of signed arc references
+    const rb = bytes(Wd.provRings);
+    let m = 0;
+    const rdr = () => { let v = 0, sh = 0, c; do { c = rb[m++]; v += (c & 127) * Math.pow(2, sh); sh += 7; } while (c & 128); return (v & 1) ? -(v + 1) / 2 : v / 2; };
+    const NP = Wd.provNames.length;
+    const rings = new Array(NP);
+    for (let p = 0; p < NP; p++) {
+      const nr = rdr(), list = [];
+      for (let r = 0; r < nr; r++) {
+        const na = rdr(), ring = new Int32Array(na);
+        let prev = 0;
+        for (let a = 0; a < na; a++) { prev += rdr(); ring[a] = prev; }
+        list.push(ring);
+      }
+      rings[p] = list;
+    }
+    /* Uç noktalara birer düğüm numarası: ülke sınırını çizerken yayları uç uca
+       eklemek (binlerce ayrı parça yerine uzun çizgiler) tamsayı işine dönüşsün. */
+    const nodeOf = new Map();
+    const n0 = new Int32Array(nArcs), n1 = new Int32Array(nArcs);
+    const nodeId = (x, y) => {
+      const k = Math.round(x * q) * 131072 + Math.round(y * q);
+      let v = nodeOf.get(k);
+      if (v === undefined) { v = nodeOf.size; nodeOf.set(k, v); }
+      return v;
+    };
+    for (let a = 0; a < nArcs; a++) {
+      const s = off[a], e = off[a + 1];
+      if (e <= s) { n0[a] = n1[a] = -1; continue; }
+      n0[a] = nodeId(xs[s], ys[s]); n1[a] = nodeId(xs[e - 1], ys[e - 1]);
+    }
+    return { xs, ys, off, sideA, sideB, rings, nArcs, n0, n1, nodes: nodeOf.size };
+  }
+
+  /* Bir ilin çizim yolu: halkalarını yaylardan, yönleriyle birlikte diker. */
+  function provincePath(T, p) {
+    const path = new Path2D();
+    const box = [1e18, 1e18, -1e18, -1e18];
+    for (const ring of T.rings[p]) {
+      let started = false;
+      for (let r = 0; r < ring.length; r++) {
+        const ref = ring[r], a = Math.abs(ref) - 1, fwd = ref > 0;
+        const s = T.off[a], e = T.off[a + 1];
+        for (let k = 0; k < e - s; k++) {
+          const idx = fwd ? s + k : e - 1 - k;
+          const x = T.xs[idx], y = T.ys[idx];
+          if (x < box[0]) box[0] = x; if (x > box[2]) box[2] = x;
+          if (y < box[1]) box[1] = y; if (y > box[3]) box[3] = y;
+          if (!started) { path.moveTo(x, y); started = true; }
+          else if (k || r === 0) path.lineTo(x, y);
+          else path.lineTo(x, y);
+        }
+      }
+      if (started) path.closePath();
+    }
+    return { path, box };
   }
 
   function base() {
@@ -329,13 +426,30 @@ AOH.WorldMap = (function () {
       p.dev = U.clamp(Math.round(1 + dens * 6 + (p.coastal ? 1 : 0) + E.tech * 0.14), 1, 10);
     }
 
-    /* outlines */
+    /* Çizim yolları. Kara illeri gerçek poligonlarından, deniz illeri ızgaradan.
+       Izgara sınırı hâlâ oynanışı taşıyor (komşuluk, fırça, deniz), ama görünen sınır
+       artık Natural Earth'ün kendi çizgisi — 41 km'lik hücre merdiveni değil. */
+    const T = arcCache || (arcCache = decodeArcs(Wd));   // dönem değişince yeniden çözmeye gerek yok
     let done = 0;
     for (const p of provinces) {
-      const loops = AOH.MapGen.traceLoops(p.cells, gw, gh, i => cellProv[i] === p.id);
-      const r = AOH.MapGen.loopsToPath(loops, cs, true);
-      p.path = r.path;
+      if (p.sea) {
+        const loops = AOH.MapGen.traceLoops(p.cells, gw, gh, i => cellProv[i] === p.id);
+        p.path = AOH.MapGen.loopsToPath(loops, cs, true).path;
+      } else {
+        const r = provincePath(T, p.id);
+        p.path = r.path;
+        // gerçek poligon ızgara hücrelerinin biraz dışına taşabiliyor
+        p.bbox = [Math.min(p.bbox[0], r.box[0]), Math.min(p.bbox[1], r.box[1]),
+                  Math.max(p.bbox[2], r.box[2]), Math.max(p.bbox[3], r.box[3])];
+      }
       if ((++done & 255) === 0) prog(0.6 + 0.38 * done / provinces.length);
+    }
+
+    /* Poligonlardan gelen komşuluk: bir yayı paylaşan iki il gerçekten komşudur.
+       Izgaradan gelen komşulukla birleştiriyoruz (deniz illeri yalnızca ızgarada var). */
+    for (let a = 0; a < T.nArcs; a++) {
+      const x = T.sideA[a], y = T.sideB[a];
+      if (x >= 0 && y >= 0 && x !== y) link(x, y);
     }
     prog(0.99);
 
@@ -352,13 +466,22 @@ AOH.WorldMap = (function () {
       r.cx = sx / r.provinces.length; r.cy = sy / r.provinces.length;
     }
 
-    const landPath = new Path2D(), borderPath = new Path2D();
-    for (const p of provinces) if (!p.sea) { landPath.addPath(p.path); borderPath.addPath(p.path); }
+    const landPath = new Path2D();
+    for (const p of provinces) if (!p.sea) landPath.addPath(p.path);
+    /* İl sınırı çizgisi: her yay bir kez. Eskiden her sınır iki kez çiziliyordu
+       (iki ilin de yolunda vardı), yarı saydam çizgi bu yüzden koyulaşıyordu. */
+    const borderPath = new Path2D();
+    for (let a = 0; a < T.nArcs; a++) {
+      const s = T.off[a], e = T.off[a + 1];
+      if (e - s < 2) continue;
+      borderPath.moveTo(T.xs[s], T.ys[s]);
+      for (let k = s + 1; k < e; k++) borderPath.lineTo(T.xs[k], T.ys[k]);
+    }
 
     return {
       real: true, era: E, seed: (opt && opt.seed) || 0,
       gw, gh, cs, W: gw * cs, H: gh * cs, seaLevel: 0,
-      cellProv, provinces, regions, landPath, borderPath,
+      cellProv, provinces, regions, landPath, borderPath, arcs: T,
       contNames: Wd.subregions.map(n => SUB_TR[n] || n), namer: AOH.D.makeNamer(rng), rng,
       landCount: B.NP, seaCount: seeds.length,
       landProvinceCount: B.NP
