@@ -27,7 +27,7 @@ npx serve .                 # http://localhost:3000
 ```
 
 **Tek dosya sürümü:** `dist/age-of-civilizations.html` — CSS, tüm JS ve gerçek dünya verisi
-içine gömülü, ~706 KB (gzip ~323 KB), tek başına çalışır. Arkadaşına yollamak veya bir yere yüklemek için bunu kullan.
+içine gömülü, ~713 KB (gzip ~326 KB), tek başına çalışır. Arkadaşına yollamak veya bir yere yüklemek için bunu kullan.
 Kaynak dosyaları değiştirdikten sonra `node build.js` ile yeniden üret.
 
 ---
@@ -90,8 +90,16 @@ Kaynak dosyaları değiştirdikten sonra `node build.js` ile yeniden üret.
 - Diplomasi: savaş ilanı, barış, ittifak (müttefikler savaşa katılır), hediye, tabiyet, ateşkes, görüş puanı
 - **Kurulabilir medeniyetler (formable)**: bölge / kıta / dünya hedeflerini tamamlayınca yeni ad,
   renk, bayrak ve teknoloji bonusu
-- 7 farklı **YZ kişiliği** (saldırgan, yayılmacı, tüccar, izolasyoncu…) — sınır analizi, cephe takviyesi,
-  fırsatçı saldırı, barış/ittifak kararları
+- 7 farklı **YZ kişiliği** (saldırgan, yayılmacı, tüccar, izolasyoncu…). Yapay zekâ her tur
+  cephesini okur (hangi ilinde ne kadar düşman ordusu duruyor), **kuşatmalarını birleştirir**
+  — bir ili tek başına alamayan komşular birlikte saldırır —, baskı altındaki ilde garnizon
+  bırakır, iç bölgedeki yedekleri en yakın sıcak cepheye doğru yürütür, **denizaşırı çıkarma**
+  yapar (donanma teknolojisi varsa deniz karesine binip karşı kıyıya iner), altınını asker +
+  **il geliştirme** + yapıya çevirir, savaş ilanında düşmanın müttefiklerini ve sınırındaki
+  gücünü hesaba katar.
+
+  Eski yapay zekâya karşı aynı dünyada, aynı başlangıçtan 60 tur oynatıldığında toprağını
+  **%24 büyütüyor**; eski sürüm aynı sürede yerinde sayıyor (8 tohumun 7'sinde kazanıyor).
 - **9 harita modu**: siyasi, arazi, din, bölge, nüfus, gelişmişlik, ordular, diplomasi, kaynak
 
 ### 🧪 Sandbox — Dünya Editörü (`F2`)
@@ -210,7 +218,8 @@ js/realgame.js      dönem devletlerini kurar: renk, başkent, yönetim, din, ta
 js/data.js          arazi, din, ideoloji, kaynak, yapı, teknoloji, senaryo tabloları + isim üretici
 js/mapgen.js        gürültü, kıta maskesi, il büyütmesi, sınır izleme (marching-edge), Chaikin, k-means
 js/game.js          durum, ekonomi, savaş, diplomasi, teknoloji, formable, tur döngüsü, kayıt/yükleme
-js/ai.js            YZ: cephe analizi, bütçe, savaş kararları, taarruz, takviye, diplomasi
+js/ai.js            YZ: cephe/baskı analizi, cepheye uzaklık haritası, birleşik taarruz,
+                    garnizon, yedek sevki, denizaşırı çıkarma, bütçe, savaş/barış, diplomasi
 js/render.js        canvas çizimi, kamera, harita modları, ülke sınırları, etiketler, raster önbellek
 js/ui.js            HUD, il paneli, yan paneller, girdi, modal, bildirim
 js/sandbox.js       dünya editörü (fırça, il, ülke, ilişki, dünya, senaryo) + geri/ileri al

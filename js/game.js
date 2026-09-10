@@ -413,7 +413,10 @@ AOH.Game = (function () {
       res.win = false; res.atkLost = amount; res.defLost = defLost;
       atkC.warExh = Math.min(100, atkC.warExh + 2);
     }
-    computeAll();
+    // only the two sides changed; recomputing every country in the world per battle
+    // cost more than the battle itself on a map with a hundred states at war
+    computeCountry(atkC);
+    if (defC && defC.alive) computeCountry(defC);
     AOH.Render && AOH.Render.markDirtyStats();
     return res;
   }
