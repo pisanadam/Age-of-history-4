@@ -5,10 +5,9 @@ AOH.Main = (function () {
   const $ = s => document.querySelector(s);
   let stage = 'main', started = false;
   const opt = {
-    world: 'real', era: '1444' , scenario: 'medieval', provinces: 900, landFrac: .33,
+    world: 'real', era: '1914', scenario: 'medieval', provinces: 900, landFrac: .33,
     continents: 0, countries: null, unclaimed: null, seed: 0, size: 'normal'
   };
-  opt.era = '1914';
   const SIZES = {
     small: { label: 'Küçük', provinces: 420, gridW: 400, gridH: 226, cellSize: 5 },
     normal: { label: 'Normal', provinces: 900, gridW: 480, gridH: 270, cellSize: 5 },
@@ -41,7 +40,7 @@ AOH.Main = (function () {
         ${started ? `<button class="mm-card" data-go="resume"><span class="ic">▶️</span><b>Devam Et</b>
           <small>${U.esc(g().player() ? g().player().name : '')} · ${U.year(g().G.year)} · Tur ${g().G.turn}</small></button>` : ''}
         <button class="mm-card" data-go="new"><span class="ic">🌍</span><b>Yeni Dünya</b>
-          <small>Prosedürel harita üret, senaryo ve boyut seç, bir medeniyeti yönet.</small></button>
+          <small>Gerçek Dünya ya da prosedürel harita seç, bir medeniyeti yönet.</small></button>
         <button class="mm-card" data-go="load"><span class="ic">📂</span><b>Kayıt Yükle</b>
           <small>Tarayıcıdaki kayıt yuvalarından devam et.</small></button>
         <button class="mm-card" data-go="help"><span class="ic">📖</span><b>Nasıl Oynanır</b>
@@ -358,6 +357,9 @@ AOH.Main = (function () {
 
   document.addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey)) return;
+    // leave text fields their own undo, and only rewind the world while the editor is open
+    if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    if (!AOH.Sandbox.isOpen()) return;
     if (e.key.toLowerCase() === 'z') { e.preventDefault(); AOH.Sandbox.undo(); }
     if (e.key.toLowerCase() === 'y') { e.preventDefault(); AOH.Sandbox.redo(); }
   });

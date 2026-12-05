@@ -131,6 +131,10 @@ AOH.UI = (function () {
     });
   }
 
+  /* procedural seas carry a bare name ("Lorarburg"), the real map's open ocean is
+     already "Açık Deniz" — only the former needs the suffix */
+  function seaName(n) { return /(deniz|denizi|okyanus|okyanusu|körfezi|boğazı)$/i.test(n) ? n : n + ' Denizi'; }
+
   function hover(e) {
     const G = g().G;
     const pid = AOH.Render.provinceAt(e.clientX, e.clientY);
@@ -143,7 +147,7 @@ AOH.UI = (function () {
     el.mapTip.style.left = e.clientX + 'px';
     el.mapTip.style.top = e.clientY + 'px';
     el.mapTip.innerHTML = p.sea
-      ? `<b>${U.esc(p.name)} Denizi</b><div class="mt-sub">Deniz ili</div>`
+      ? `<b>${U.esc(seaName(p.name))}</b><div class="mt-sub">Deniz ili</div>`
       : `<b>${U.esc(p.name)}</b>
          <div class="mt-sub">${own ? U.esc(own.name) : 'Sahipsiz'} · ${t.ic} ${t.name}</div>
          <div class="mt-row"><span>👥 ${U.fmtShort(p.pop)}</span><span>⚔️ ${U.fmtShort(p.troops)}</span></div>
@@ -393,7 +397,7 @@ AOH.UI = (function () {
     const own = p.owner >= 0 ? g().C(p.owner) : null;
     const t = D.TERRAIN[p.terrain];
     const mine = own && me && own.id === me.id;
-    el.ppName.textContent = p.name + (p.sea ? ' Denizi' : '');
+    el.ppName.textContent = p.sea ? seaName(p.name) : p.name;
 
     let h = '', army = '';        // the army block is built below but shown first
     h += `<div class="sec"><div class="row" style="gap:9px;align-items:center">
@@ -408,7 +412,7 @@ AOH.UI = (function () {
       h += `<div class="sec"><div class="sec-t">Genel</div>
         <div class="kv"><span>Nüfus</span><b>${U.fmt(p.pop)}</b></div>
         <div class="kv"><span>Gelişmişlik</span><b>${p.dev} / 10</b></div>
-        <div class="kv"><span>Ordu</span><b>${U.fmt(p.troops)}${p.moved ? ` <span class="muted tiny">(${p.moved} hareket etti)</span>` : ''}</b></div>
+        ${mine ? '' : `<div class="kv"><span>Ordu</span><b>${U.fmt(p.troops)}</b></div>`}
         <div class="kv"><span>Kale</span><b>${'🏰'.repeat(Math.min(p.fort, 6)) || '—'} (${p.fort})</b></div>
         <div class="kv"><span>Din</span><b><span class="dot" style="background:${rel.col}"></span> ${rel.ic} ${rel.name}</b></div>
         ${p.resource >= 0 ? `<div class="kv"><span>Kaynak</span><b>${D.RESOURCE[p.resource].ic} ${D.RESOURCE[p.resource].name}</b></div>` : ''}
@@ -445,13 +449,14 @@ AOH.UI = (function () {
       const canAfford = Math.floor(me.gold / cost);
       const maxN = Math.max(0, Math.min(cap, G.cheats.infGold ? cap : canAfford));
       h += `<div class="sec"><div class="sec-t">Asker Topla</div>
-        <div class="rng-row"><input type="range" id="recRange" min="0" max="${maxN}" value="${Math.min(maxN, Math.max(1, Math.floor(maxN / 2)))}">
+        <div class="rng-row"><input type="range" id="recRange" min="${maxN ? 1 : 0}" max="${maxN}" value="${Math.min(maxN, Math.max(1, Math.floor(maxN / 2)))}" ${maxN <= 0 ? 'disabled' : ''}>
         <output id="recOut">0</output></div>
         <div class="row" style="margin-top:6px">
           <button class="btn grow" id="recBtn" ${maxN <= 0 ? 'disabled' : ''}>Topla</button>
           <button class="btn tiny" id="recMax" ${maxN <= 0 ? 'disabled' : ''}>Maks</button>
         </div>
-        <div class="muted tiny" style="margin-top:4px">Birim maliyet ${cost.toFixed(1)}🪙 · İnsan gücü tavanı ${U.fmt(cap)}</div>
+        <div class="muted tiny" style="margin-top:4px">${cap <= 0 ? 'İnsan gücü dolu — bu il daha fazla asker besleyemez.'
+          : `Birim maliyet ${cost.toFixed(1)}🪙 · en fazla ${U.fmt(cap)} asker`}</div>
       </div>`;
 
       const devCost = g().developCost(p);
@@ -491,6 +496,7 @@ AOH.UI = (function () {
       rr.oninput = sync; sync();
       el.ppBody.querySelector('#recMax').onclick = () => { rr.value = rr.max; sync(); };
       el.ppBody.querySelector('#recBtn').onclick = () => {
+        if (+rr.value <= 0) return;
         if (g().recruit(pid, +rr.value)) { toast('+' + rr.value + ' asker', 'good'); refresh(); }
         else toast('Yetersiz altın', 'bad');
       };

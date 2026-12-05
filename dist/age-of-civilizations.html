@@ -1327,6 +1327,11 @@ AOH.Game = (function () {
 
   const G = {
     map: null, provinces: [], countries: [], regions: [], realWorld: false, era: null,
+    /* People per "economic person". The real map carries real head counts (a 1914
+       province averages ~630K, a 2010 one ~2.4M) while every price, upkeep and
+       manpower rate is tuned for procedural provinces of ~26K, so the economy reads
+       population through this factor: 1 on procedural maps, set per era on the real one. */
+    econScale: 1,
     playerId: -1, year: 0, turn: 1, ypt: 5, scenario: null,
     log: [], selected: -1, hovered: -1, mapMode: 'political',
     over: false, seed: 0, rng: null,
@@ -1376,6 +1381,7 @@ AOH.Game = (function () {
     G.rng = AOH.RNG(seed ^ 0x9e3779b9);
     G.scenario = scen; G.year = scen.year; G.ypt = scen.ypt; G.turn = 1;
     G.countries = []; G.log = []; G.over = false; G.selected = -1; G.realWorld = false;
+    G.econScale = 1;
     for (const k in REL) delete REL[k];
     G.stats = { battles: 0, conquered: 0, warsDeclared: 0 };
 
@@ -1576,7 +1582,7 @@ AOH.Game = (function () {
     const c = C(p.owner), t = terrainOf(p);
     // development carries more of the income than it used to, so paying to develop a
     // province is worth something; the base is trimmed to keep world income about level
-    let v = (p.pop / 10000) * 1.45 * t.inc * (1 + p.dev * 0.18);
+    let v = (p.pop * G.econScale / 10000) * 1.45 * t.inc * (1 + p.dev * 0.18);
     for (const b of p.buildings) { const B = D.BUILDING.find(x => x.id === b); if (B && B.inc) v *= 1 + B.inc; }
     if (p.resource >= 0) v *= D.RESOURCE[p.resource].inc;
     v *= 1 + c.tech.economy * 0.055;
@@ -1588,7 +1594,7 @@ AOH.Game = (function () {
   }
   function provManpower(p) {
     if (p.owner < 0 || p.sea || p.waste) return 0;
-    let v = (p.pop / 10000) * 8;
+    let v = (p.pop * G.econScale / 10000) * 8;
     for (const b of p.buildings) { const B = D.BUILDING.find(x => x.id === b); if (B && B.mp) v *= 1 + B.mp; }
     if (p.resource >= 0 && D.RESOURCE[p.resource].mp) v *= D.RESOURCE[p.resource].mp;
     return v;
@@ -1648,7 +1654,7 @@ AOH.Game = (function () {
     }
     c.net = c.income - c.upkeep;
     c.techAvg = (c.tech.admin + c.tech.economy + c.tech.military + c.tech.naval) / 4;
-    c.score = Math.round(c.provinces.length * 10 + c.pop / 20000 + c.armySize * 1.2 + c.techAvg * 22 + c.gold / 120);
+    c.score = Math.round(c.provinces.length * 10 + c.pop * G.econScale / 20000 + c.armySize * 1.2 + c.techAvg * 22 + c.gold / 120);
     return c;
   }
   function computeAll() { for (const c of G.countries) if (c.alive) computeCountry(c); }
@@ -1751,7 +1757,7 @@ AOH.Game = (function () {
     const cost = amount * recruitCost(p);
     if (!G.cheats.infGold || p.owner !== G.playerId) { if (c.gold < cost) return false; c.gold -= cost; }
     p.troops += amount;
-    p.pop = Math.max(200, p.pop - amount * 22);
+    p.pop = Math.max(200, Math.round(p.pop - amount * 22 / G.econScale));
     computeCountry(c);
     return true;
   }
@@ -2740,6 +2746,12 @@ AOH.RealGame = (function () {
       if (o < 0) continue;
       const l = groups.get(o); if (l) l.push(pid); else groups.set(o, [pid]);
     }
+
+    /* normalise the economy to procedural-sized provinces (see G.econScale); taken from
+       the era's starting populations so a reloaded save lands on the same factor */
+    let popSum = 0, popN = 0;
+    for (const p of G.provinces) if (!p.sea && p.pop > 0) { popSum += p.pop; popN++; }
+    G.econScale = popN ? U.clamp(26000 / (popSum / popN), 0.005, 4) : 1;
 
     const rng = G.rng;
     let idx = 0;
@@ -3856,20 +3868,112 @@ AOH.Render = (function () {
     path.closePath();
   }
 
-  /* coarse occupancy grid so badges and province names stop stacking on each other */
-  const OCC_W = 52, OCC_H = 13;
-  function occTake(occ, sx, sy, w) {
+  /* coarse occupancy grid so badges and names never stack on each other: whatever is
+     drawn first claims its cells, anything later that would overlap it is skipped */
+  const OCC_W = 26, OCC_H = 12;
+  function occTake(occ, sx, sy, w, h) {
+    h = h || OCC_H;
     const x0 = Math.floor((sx - w / 2) / OCC_W), x1 = Math.floor((sx + w / 2) / OCC_W);
-    const y = Math.floor(sy / OCC_H);
-    for (let x = x0; x <= x1; x++) if (occ.has(x * 4096 + y)) return false;
-    for (let x = x0; x <= x1; x++) occ.add(x * 4096 + y);
+    const y0 = Math.floor((sy - h / 2) / OCC_H), y1 = Math.floor((sy + h / 2) / OCC_H);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (occ.has(x * 4096 + y)) return false;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) occ.add(x * 4096 + y);
     return true;
   }
+
+  /* A country's name goes on its own connected landmasses, not on the area-weighted
+     centre of everything it owns: that put "France" in the Sahara and "United Kingdom"
+     over India. Each sizeable landmass gets its label (the one holding the capital
+     first). Cached per country until its province list changes. */
+  const anchorCache = new Map();
+  function countryParts(c, G) {
+    let sig = c.provinces.length;
+    for (const pid of c.provinces) sig = (sig * 31 + pid) | 0;
+    const hit = anchorCache.get(c.id);
+    if (hit && hit.sig === sig) return hit.parts;
+    const seen = new Set();
+    const parts = [];
+    for (const start of c.provinces) {
+      if (seen.has(start) || G.provinces[start].sea) continue;
+      let sx = 0, sy = 0, tot = 0, cap = false;
+      const ids = new Set();
+      const stack = [start]; seen.add(start);
+      while (stack.length) {
+        const id = stack.pop(), p = G.provinces[id];
+        if (id === c.capital) cap = true;
+        ids.add(id);
+        sx += p.cx * p.area; sy += p.cy * p.area; tot += p.area;
+        for (const n of p.neighbors) {
+          if (seen.has(n)) continue;
+          const q = G.provinces[n];
+          if (q.owner === c.id && !q.sea) { seen.add(n); stack.push(n); }
+        }
+      }
+      if (tot) parts.push({ x: sx / tot, y: sy / tot, area: tot, cap, ids });
+    }
+    parts.sort((a, b) => b.cap - a.cap || b.area - a.area);
+    anchorCache.set(c.id, { sig, parts });
+    return parts;
+  }
+  /* "Osmanlı İmparatorluğu" → "Osmanlı" when the full title will not fit */
+  const TITLE_RX = /\s+\S*(İmparatorluğu|Krallığı|Cumhuriyeti|Devleti|Sultanlığı|Hanlığı|Halifeliği|Prensliği|Dükalığı|Beyliği|Konfederasyonu|Federasyonu|Birliği|Hanedanı|Imperium|Empire|Kingdom)$/i;
 
   function drawLabels(visible) {
     const G = g().G, z = cam.z;
     const occ = new Set();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+
+    /* country names — drawn first and they claim their space, so nothing sits on them */
+    if (G.mapMode === 'political' || G.mapMode === 'diplomacy') {
+      const names = [];
+      const cs = G.map.cs || 1;                   // province area is counted in grid cells
+      const vx0 = (0 - cw / 2) / z + cam.x, vx1 = (cw - cw / 2) / z + cam.x;
+      const vy0 = (0 - ch / 2) / z + cam.y, vy1 = (ch - ch / 2) / z + cam.y;
+      for (const c of g().alive()) {
+        if (!c.provinces.length) continue;
+        const parts = countryParts(c, G);
+        for (let i = 0; i < parts.length && i < 4; i++) {
+          const pt = parts[i];
+          const span = Math.sqrt(pt.area) * cs * z;
+          if (span < 36) continue;
+          let wx = pt.x, wy = pt.y;
+          // a landmass bigger than the screen whose centre is out of view: label the part you can see
+          if (wx < vx0 || wx > vx1 || wy < vy0 || wy > vy1) {
+            let sx = 0, sy = 0, tot = 0;
+            for (const p of visible) {
+              if (!pt.ids.has(p.id) || p.cx < vx0 || p.cx > vx1 || p.cy < vy0 || p.cy > vy1) continue;
+              sx += p.cx * p.area; sy += p.cy * p.area; tot += p.area;
+            }
+            if (tot * cs * cs * z * z < 4000) continue;
+            wx = sx / tot; wy = sy / tot;
+          }
+          const x = (wx - cam.x) * z + cw / 2, y = (wy - cam.y) * z + ch / 2;
+          if (x < -80 || y < -24 || x > cw + 80 || y > ch + 24) continue;
+          names.push({ c, x, y, span: Math.min(span, Math.min(cw, ch) * 0.7), first: i === 0 });
+        }
+      }
+      names.sort((a, b) => (b.c.id === G.playerId) - (a.c.id === G.playerId) || b.first - a.first || b.span - a.span);
+      const placed = new Map();                   // country id → screen points already labelled
+      for (const n of names) {
+        // a second label for the same country only where the first one is far out of sight
+        const prev = placed.get(n.c.id);
+        if (prev && (prev.length >= 3 || prev.some(q => Math.hypot(q[0] - n.x, q[1] - n.y) < 420))) continue;
+        const fs = U.clamp(n.span * 0.16, 10, 22);
+        ctx.font = '700 ' + fs.toFixed(1) + 'px Cinzel, serif';
+        let txt = n.c.name.toLocaleUpperCase('tr-TR');
+        let w = ctx.measureText(txt).width;
+        if (w > n.span * 1.5 && TITLE_RX.test(n.c.name)) {
+          txt = n.c.name.replace(TITLE_RX, '').toLocaleUpperCase('tr-TR');
+          w = ctx.measureText(txt).width;
+        }
+        if (w > n.span * 2.2) continue;                      // far wider than the country itself
+        if (!occTake(occ, n.x, n.y, w + 6, fs + 4)) continue;
+        ctx.lineWidth = Math.max(2.5, fs * .3); ctx.strokeStyle = 'rgba(0,0,0,.75)';
+        ctx.strokeText(txt, n.x, n.y);
+        ctx.fillStyle = n.c.id === G.playerId ? '#fff3cf' : 'rgba(255,255,255,.92)';
+        ctx.fillText(txt, n.x, n.y);
+        if (prev) prev.push([n.x, n.y]); else placed.set(n.c.id, [[n.x, n.y]]);
+      }
+    }
 
     /* army badges — batched: one fill for every pill, one stroke per owner colour */
     if (z > cam.minZ * 1.6) {
@@ -3891,13 +3995,17 @@ AOH.Render = (function () {
         if (sx < -40 || sy < -24 || sx > cw + 40 || sy > ch + 24) continue;
         cand.push(p);
       }
-      if (cand.length > BADGE_CAP) { cand.sort((a, b) => b.troops - a.troops); cand.length = BADGE_CAP; }
+      // your own armies first, then the biggest: when two badges would collide the
+      // smaller one is the one left out
+      const me = G.playerId;
+      cand.sort((a, b) => (b.owner === me) - (a.owner === me) || b.troops - a.troops);
+      if (cand.length > BADGE_CAP) cand.length = BADGE_CAP;
       for (let i = 0; i < cand.length; i++) {
         const p = cand[i];
         const sx = (p.cx - cam.x) * z + cw / 2, sy = (p.cy - cam.y) * z + ch / 2;
         const label = U.fmtShort(p.troops);
         const w = textW(label) + size * 1.5;
-        occTake(occ, sx, sy, w);
+        if (!occTake(occ, sx, sy, w + 2, h)) continue;
         pill(body, sx - w / 2, sy - h / 2, w, h, h / 2);
         const col = p.owner >= 0 ? g().C(p.owner).col : '#7b8794';
         let grp = byCol.get(col);
@@ -3934,27 +4042,6 @@ AOH.Render = (function () {
       }
       ctx.fillStyle = 'rgba(255,255,255,.9)';
       for (let i = 0; i < shown.length; i += 3) ctx.fillText(shown[i], shown[i + 1], shown[i + 2]);
-    }
-
-    /* country names */
-    if (G.mapMode === 'political' || G.mapMode === 'diplomacy') {
-      for (const c of g().alive()) {
-        if (c.provinces.length < 2) continue;
-        let sx = 0, sy = 0, tot = 0;
-        for (const pid of c.provinces) { const p = G.provinces[pid]; sx += p.cx * p.area; sy += p.cy * p.area; tot += p.area; }
-        if (!tot) continue;
-        const x = (sx / tot - cam.x) * z + cw / 2, y = (sy / tot - cam.y) * z + ch / 2;
-        if (x < -80 || y < -24 || x > cw + 80 || y > ch + 24) continue;
-        const span = Math.sqrt(tot) * z;
-        if (span < 34) continue;
-        const fs = U.clamp(span * 0.16, 9, 22);
-        ctx.font = '700 ' + fs.toFixed(1) + 'px Cinzel, serif';
-        const txt = c.name.toUpperCase();
-        ctx.lineWidth = Math.max(2.5, fs * .3); ctx.strokeStyle = 'rgba(0,0,0,.75)';
-        ctx.strokeText(txt, x, y);
-        ctx.fillStyle = c.id === G.playerId ? '#fff3cf' : 'rgba(255,255,255,.92)';
-        ctx.fillText(txt, x, y);
-      }
     }
 
     /* region names in culture mode */
@@ -4117,6 +4204,10 @@ AOH.UI = (function () {
     });
   }
 
+  /* procedural seas carry a bare name ("Lorarburg"), the real map's open ocean is
+     already "Açık Deniz" — only the former needs the suffix */
+  function seaName(n) { return /(deniz|denizi|okyanus|okyanusu|körfezi|boğazı)$/i.test(n) ? n : n + ' Denizi'; }
+
   function hover(e) {
     const G = g().G;
     const pid = AOH.Render.provinceAt(e.clientX, e.clientY);
@@ -4129,7 +4220,7 @@ AOH.UI = (function () {
     el.mapTip.style.left = e.clientX + 'px';
     el.mapTip.style.top = e.clientY + 'px';
     el.mapTip.innerHTML = p.sea
-      ? `<b>${U.esc(p.name)} Denizi</b><div class="mt-sub">Deniz ili</div>`
+      ? `<b>${U.esc(seaName(p.name))}</b><div class="mt-sub">Deniz ili</div>`
       : `<b>${U.esc(p.name)}</b>
          <div class="mt-sub">${own ? U.esc(own.name) : 'Sahipsiz'} · ${t.ic} ${t.name}</div>
          <div class="mt-row"><span>👥 ${U.fmtShort(p.pop)}</span><span>⚔️ ${U.fmtShort(p.troops)}</span></div>
@@ -4379,7 +4470,7 @@ AOH.UI = (function () {
     const own = p.owner >= 0 ? g().C(p.owner) : null;
     const t = D.TERRAIN[p.terrain];
     const mine = own && me && own.id === me.id;
-    el.ppName.textContent = p.name + (p.sea ? ' Denizi' : '');
+    el.ppName.textContent = p.sea ? seaName(p.name) : p.name;
 
     let h = '', army = '';        // the army block is built below but shown first
     h += `<div class="sec"><div class="row" style="gap:9px;align-items:center">
@@ -4394,7 +4485,7 @@ AOH.UI = (function () {
       h += `<div class="sec"><div class="sec-t">Genel</div>
         <div class="kv"><span>Nüfus</span><b>${U.fmt(p.pop)}</b></div>
         <div class="kv"><span>Gelişmişlik</span><b>${p.dev} / 10</b></div>
-        <div class="kv"><span>Ordu</span><b>${U.fmt(p.troops)}${p.moved ? ` <span class="muted tiny">(${p.moved} hareket etti)</span>` : ''}</b></div>
+        ${mine ? '' : `<div class="kv"><span>Ordu</span><b>${U.fmt(p.troops)}</b></div>`}
         <div class="kv"><span>Kale</span><b>${'🏰'.repeat(Math.min(p.fort, 6)) || '—'} (${p.fort})</b></div>
         <div class="kv"><span>Din</span><b><span class="dot" style="background:${rel.col}"></span> ${rel.ic} ${rel.name}</b></div>
         ${p.resource >= 0 ? `<div class="kv"><span>Kaynak</span><b>${D.RESOURCE[p.resource].ic} ${D.RESOURCE[p.resource].name}</b></div>` : ''}
@@ -4431,13 +4522,14 @@ AOH.UI = (function () {
       const canAfford = Math.floor(me.gold / cost);
       const maxN = Math.max(0, Math.min(cap, G.cheats.infGold ? cap : canAfford));
       h += `<div class="sec"><div class="sec-t">Asker Topla</div>
-        <div class="rng-row"><input type="range" id="recRange" min="0" max="${maxN}" value="${Math.min(maxN, Math.max(1, Math.floor(maxN / 2)))}">
+        <div class="rng-row"><input type="range" id="recRange" min="${maxN ? 1 : 0}" max="${maxN}" value="${Math.min(maxN, Math.max(1, Math.floor(maxN / 2)))}" ${maxN <= 0 ? 'disabled' : ''}>
         <output id="recOut">0</output></div>
         <div class="row" style="margin-top:6px">
           <button class="btn grow" id="recBtn" ${maxN <= 0 ? 'disabled' : ''}>Topla</button>
           <button class="btn tiny" id="recMax" ${maxN <= 0 ? 'disabled' : ''}>Maks</button>
         </div>
-        <div class="muted tiny" style="margin-top:4px">Birim maliyet ${cost.toFixed(1)}🪙 · İnsan gücü tavanı ${U.fmt(cap)}</div>
+        <div class="muted tiny" style="margin-top:4px">${cap <= 0 ? 'İnsan gücü dolu — bu il daha fazla asker besleyemez.'
+          : `Birim maliyet ${cost.toFixed(1)}🪙 · en fazla ${U.fmt(cap)} asker`}</div>
       </div>`;
 
       const devCost = g().developCost(p);
@@ -4477,6 +4569,7 @@ AOH.UI = (function () {
       rr.oninput = sync; sync();
       el.ppBody.querySelector('#recMax').onclick = () => { rr.value = rr.max; sync(); };
       el.ppBody.querySelector('#recBtn').onclick = () => {
+        if (+rr.value <= 0) return;
         if (g().recruit(pid, +rr.value)) { toast('+' + rr.value + ' asker', 'good'); refresh(); }
         else toast('Yetersiz altın', 'bad');
       };
@@ -6397,10 +6490,9 @@ AOH.Main = (function () {
   const $ = s => document.querySelector(s);
   let stage = 'main', started = false;
   const opt = {
-    world: 'real', era: '1444' , scenario: 'medieval', provinces: 900, landFrac: .33,
+    world: 'real', era: '1914', scenario: 'medieval', provinces: 900, landFrac: .33,
     continents: 0, countries: null, unclaimed: null, seed: 0, size: 'normal'
   };
-  opt.era = '1914';
   const SIZES = {
     small: { label: 'Küçük', provinces: 420, gridW: 400, gridH: 226, cellSize: 5 },
     normal: { label: 'Normal', provinces: 900, gridW: 480, gridH: 270, cellSize: 5 },
@@ -6433,7 +6525,7 @@ AOH.Main = (function () {
         ${started ? `<button class="mm-card" data-go="resume"><span class="ic">▶️</span><b>Devam Et</b>
           <small>${U.esc(g().player() ? g().player().name : '')} · ${U.year(g().G.year)} · Tur ${g().G.turn}</small></button>` : ''}
         <button class="mm-card" data-go="new"><span class="ic">🌍</span><b>Yeni Dünya</b>
-          <small>Prosedürel harita üret, senaryo ve boyut seç, bir medeniyeti yönet.</small></button>
+          <small>Gerçek Dünya ya da prosedürel harita seç, bir medeniyeti yönet.</small></button>
         <button class="mm-card" data-go="load"><span class="ic">📂</span><b>Kayıt Yükle</b>
           <small>Tarayıcıdaki kayıt yuvalarından devam et.</small></button>
         <button class="mm-card" data-go="help"><span class="ic">📖</span><b>Nasıl Oynanır</b>
@@ -6750,6 +6842,9 @@ AOH.Main = (function () {
 
   document.addEventListener('keydown', e => {
     if (!(e.ctrlKey || e.metaKey)) return;
+    // leave text fields their own undo, and only rewind the world while the editor is open
+    if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+    if (!AOH.Sandbox.isOpen()) return;
     if (e.key.toLowerCase() === 'z') { e.preventDefault(); AOH.Sandbox.undo(); }
     if (e.key.toLowerCase() === 'y') { e.preventDefault(); AOH.Sandbox.redo(); }
   });

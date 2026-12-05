@@ -644,20 +644,112 @@ AOH.Render = (function () {
     path.closePath();
   }
 
-  /* coarse occupancy grid so badges and province names stop stacking on each other */
-  const OCC_W = 52, OCC_H = 13;
-  function occTake(occ, sx, sy, w) {
+  /* coarse occupancy grid so badges and names never stack on each other: whatever is
+     drawn first claims its cells, anything later that would overlap it is skipped */
+  const OCC_W = 26, OCC_H = 12;
+  function occTake(occ, sx, sy, w, h) {
+    h = h || OCC_H;
     const x0 = Math.floor((sx - w / 2) / OCC_W), x1 = Math.floor((sx + w / 2) / OCC_W);
-    const y = Math.floor(sy / OCC_H);
-    for (let x = x0; x <= x1; x++) if (occ.has(x * 4096 + y)) return false;
-    for (let x = x0; x <= x1; x++) occ.add(x * 4096 + y);
+    const y0 = Math.floor((sy - h / 2) / OCC_H), y1 = Math.floor((sy + h / 2) / OCC_H);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (occ.has(x * 4096 + y)) return false;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) occ.add(x * 4096 + y);
     return true;
   }
+
+  /* A country's name goes on its own connected landmasses, not on the area-weighted
+     centre of everything it owns: that put "France" in the Sahara and "United Kingdom"
+     over India. Each sizeable landmass gets its label (the one holding the capital
+     first). Cached per country until its province list changes. */
+  const anchorCache = new Map();
+  function countryParts(c, G) {
+    let sig = c.provinces.length;
+    for (const pid of c.provinces) sig = (sig * 31 + pid) | 0;
+    const hit = anchorCache.get(c.id);
+    if (hit && hit.sig === sig) return hit.parts;
+    const seen = new Set();
+    const parts = [];
+    for (const start of c.provinces) {
+      if (seen.has(start) || G.provinces[start].sea) continue;
+      let sx = 0, sy = 0, tot = 0, cap = false;
+      const ids = new Set();
+      const stack = [start]; seen.add(start);
+      while (stack.length) {
+        const id = stack.pop(), p = G.provinces[id];
+        if (id === c.capital) cap = true;
+        ids.add(id);
+        sx += p.cx * p.area; sy += p.cy * p.area; tot += p.area;
+        for (const n of p.neighbors) {
+          if (seen.has(n)) continue;
+          const q = G.provinces[n];
+          if (q.owner === c.id && !q.sea) { seen.add(n); stack.push(n); }
+        }
+      }
+      if (tot) parts.push({ x: sx / tot, y: sy / tot, area: tot, cap, ids });
+    }
+    parts.sort((a, b) => b.cap - a.cap || b.area - a.area);
+    anchorCache.set(c.id, { sig, parts });
+    return parts;
+  }
+  /* "Osmanlı İmparatorluğu" → "Osmanlı" when the full title will not fit */
+  const TITLE_RX = /\s+\S*(İmparatorluğu|Krallığı|Cumhuriyeti|Devleti|Sultanlığı|Hanlığı|Halifeliği|Prensliği|Dükalığı|Beyliği|Konfederasyonu|Federasyonu|Birliği|Hanedanı|Imperium|Empire|Kingdom)$/i;
 
   function drawLabels(visible) {
     const G = g().G, z = cam.z;
     const occ = new Set();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+
+    /* country names — drawn first and they claim their space, so nothing sits on them */
+    if (G.mapMode === 'political' || G.mapMode === 'diplomacy') {
+      const names = [];
+      const cs = G.map.cs || 1;                   // province area is counted in grid cells
+      const vx0 = (0 - cw / 2) / z + cam.x, vx1 = (cw - cw / 2) / z + cam.x;
+      const vy0 = (0 - ch / 2) / z + cam.y, vy1 = (ch - ch / 2) / z + cam.y;
+      for (const c of g().alive()) {
+        if (!c.provinces.length) continue;
+        const parts = countryParts(c, G);
+        for (let i = 0; i < parts.length && i < 4; i++) {
+          const pt = parts[i];
+          const span = Math.sqrt(pt.area) * cs * z;
+          if (span < 36) continue;
+          let wx = pt.x, wy = pt.y;
+          // a landmass bigger than the screen whose centre is out of view: label the part you can see
+          if (wx < vx0 || wx > vx1 || wy < vy0 || wy > vy1) {
+            let sx = 0, sy = 0, tot = 0;
+            for (const p of visible) {
+              if (!pt.ids.has(p.id) || p.cx < vx0 || p.cx > vx1 || p.cy < vy0 || p.cy > vy1) continue;
+              sx += p.cx * p.area; sy += p.cy * p.area; tot += p.area;
+            }
+            if (tot * cs * cs * z * z < 4000) continue;
+            wx = sx / tot; wy = sy / tot;
+          }
+          const x = (wx - cam.x) * z + cw / 2, y = (wy - cam.y) * z + ch / 2;
+          if (x < -80 || y < -24 || x > cw + 80 || y > ch + 24) continue;
+          names.push({ c, x, y, span: Math.min(span, Math.min(cw, ch) * 0.7), first: i === 0 });
+        }
+      }
+      names.sort((a, b) => (b.c.id === G.playerId) - (a.c.id === G.playerId) || b.first - a.first || b.span - a.span);
+      const placed = new Map();                   // country id → screen points already labelled
+      for (const n of names) {
+        // a second label for the same country only where the first one is far out of sight
+        const prev = placed.get(n.c.id);
+        if (prev && (prev.length >= 3 || prev.some(q => Math.hypot(q[0] - n.x, q[1] - n.y) < 420))) continue;
+        const fs = U.clamp(n.span * 0.16, 10, 22);
+        ctx.font = '700 ' + fs.toFixed(1) + 'px Cinzel, serif';
+        let txt = n.c.name.toLocaleUpperCase('tr-TR');
+        let w = ctx.measureText(txt).width;
+        if (w > n.span * 1.5 && TITLE_RX.test(n.c.name)) {
+          txt = n.c.name.replace(TITLE_RX, '').toLocaleUpperCase('tr-TR');
+          w = ctx.measureText(txt).width;
+        }
+        if (w > n.span * 2.2) continue;                      // far wider than the country itself
+        if (!occTake(occ, n.x, n.y, w + 6, fs + 4)) continue;
+        ctx.lineWidth = Math.max(2.5, fs * .3); ctx.strokeStyle = 'rgba(0,0,0,.75)';
+        ctx.strokeText(txt, n.x, n.y);
+        ctx.fillStyle = n.c.id === G.playerId ? '#fff3cf' : 'rgba(255,255,255,.92)';
+        ctx.fillText(txt, n.x, n.y);
+        if (prev) prev.push([n.x, n.y]); else placed.set(n.c.id, [[n.x, n.y]]);
+      }
+    }
 
     /* army badges — batched: one fill for every pill, one stroke per owner colour */
     if (z > cam.minZ * 1.6) {
@@ -679,13 +771,17 @@ AOH.Render = (function () {
         if (sx < -40 || sy < -24 || sx > cw + 40 || sy > ch + 24) continue;
         cand.push(p);
       }
-      if (cand.length > BADGE_CAP) { cand.sort((a, b) => b.troops - a.troops); cand.length = BADGE_CAP; }
+      // your own armies first, then the biggest: when two badges would collide the
+      // smaller one is the one left out
+      const me = G.playerId;
+      cand.sort((a, b) => (b.owner === me) - (a.owner === me) || b.troops - a.troops);
+      if (cand.length > BADGE_CAP) cand.length = BADGE_CAP;
       for (let i = 0; i < cand.length; i++) {
         const p = cand[i];
         const sx = (p.cx - cam.x) * z + cw / 2, sy = (p.cy - cam.y) * z + ch / 2;
         const label = U.fmtShort(p.troops);
         const w = textW(label) + size * 1.5;
-        occTake(occ, sx, sy, w);
+        if (!occTake(occ, sx, sy, w + 2, h)) continue;
         pill(body, sx - w / 2, sy - h / 2, w, h, h / 2);
         const col = p.owner >= 0 ? g().C(p.owner).col : '#7b8794';
         let grp = byCol.get(col);
@@ -722,27 +818,6 @@ AOH.Render = (function () {
       }
       ctx.fillStyle = 'rgba(255,255,255,.9)';
       for (let i = 0; i < shown.length; i += 3) ctx.fillText(shown[i], shown[i + 1], shown[i + 2]);
-    }
-
-    /* country names */
-    if (G.mapMode === 'political' || G.mapMode === 'diplomacy') {
-      for (const c of g().alive()) {
-        if (c.provinces.length < 2) continue;
-        let sx = 0, sy = 0, tot = 0;
-        for (const pid of c.provinces) { const p = G.provinces[pid]; sx += p.cx * p.area; sy += p.cy * p.area; tot += p.area; }
-        if (!tot) continue;
-        const x = (sx / tot - cam.x) * z + cw / 2, y = (sy / tot - cam.y) * z + ch / 2;
-        if (x < -80 || y < -24 || x > cw + 80 || y > ch + 24) continue;
-        const span = Math.sqrt(tot) * z;
-        if (span < 34) continue;
-        const fs = U.clamp(span * 0.16, 9, 22);
-        ctx.font = '700 ' + fs.toFixed(1) + 'px Cinzel, serif';
-        const txt = c.name.toUpperCase();
-        ctx.lineWidth = Math.max(2.5, fs * .3); ctx.strokeStyle = 'rgba(0,0,0,.75)';
-        ctx.strokeText(txt, x, y);
-        ctx.fillStyle = c.id === G.playerId ? '#fff3cf' : 'rgba(255,255,255,.92)';
-        ctx.fillText(txt, x, y);
-      }
     }
 
     /* region names in culture mode */

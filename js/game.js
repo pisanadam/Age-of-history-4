@@ -4,6 +4,11 @@ AOH.Game = (function () {
 
   const G = {
     map: null, provinces: [], countries: [], regions: [], realWorld: false, era: null,
+    /* People per "economic person". The real map carries real head counts (a 1914
+       province averages ~630K, a 2010 one ~2.4M) while every price, upkeep and
+       manpower rate is tuned for procedural provinces of ~26K, so the economy reads
+       population through this factor: 1 on procedural maps, set per era on the real one. */
+    econScale: 1,
     playerId: -1, year: 0, turn: 1, ypt: 5, scenario: null,
     log: [], selected: -1, hovered: -1, mapMode: 'political',
     over: false, seed: 0, rng: null,
@@ -53,6 +58,7 @@ AOH.Game = (function () {
     G.rng = AOH.RNG(seed ^ 0x9e3779b9);
     G.scenario = scen; G.year = scen.year; G.ypt = scen.ypt; G.turn = 1;
     G.countries = []; G.log = []; G.over = false; G.selected = -1; G.realWorld = false;
+    G.econScale = 1;
     for (const k in REL) delete REL[k];
     G.stats = { battles: 0, conquered: 0, warsDeclared: 0 };
 
@@ -253,7 +259,7 @@ AOH.Game = (function () {
     const c = C(p.owner), t = terrainOf(p);
     // development carries more of the income than it used to, so paying to develop a
     // province is worth something; the base is trimmed to keep world income about level
-    let v = (p.pop / 10000) * 1.45 * t.inc * (1 + p.dev * 0.18);
+    let v = (p.pop * G.econScale / 10000) * 1.45 * t.inc * (1 + p.dev * 0.18);
     for (const b of p.buildings) { const B = D.BUILDING.find(x => x.id === b); if (B && B.inc) v *= 1 + B.inc; }
     if (p.resource >= 0) v *= D.RESOURCE[p.resource].inc;
     v *= 1 + c.tech.economy * 0.055;
@@ -265,7 +271,7 @@ AOH.Game = (function () {
   }
   function provManpower(p) {
     if (p.owner < 0 || p.sea || p.waste) return 0;
-    let v = (p.pop / 10000) * 8;
+    let v = (p.pop * G.econScale / 10000) * 8;
     for (const b of p.buildings) { const B = D.BUILDING.find(x => x.id === b); if (B && B.mp) v *= 1 + B.mp; }
     if (p.resource >= 0 && D.RESOURCE[p.resource].mp) v *= D.RESOURCE[p.resource].mp;
     return v;
@@ -325,7 +331,7 @@ AOH.Game = (function () {
     }
     c.net = c.income - c.upkeep;
     c.techAvg = (c.tech.admin + c.tech.economy + c.tech.military + c.tech.naval) / 4;
-    c.score = Math.round(c.provinces.length * 10 + c.pop / 20000 + c.armySize * 1.2 + c.techAvg * 22 + c.gold / 120);
+    c.score = Math.round(c.provinces.length * 10 + c.pop * G.econScale / 20000 + c.armySize * 1.2 + c.techAvg * 22 + c.gold / 120);
     return c;
   }
   function computeAll() { for (const c of G.countries) if (c.alive) computeCountry(c); }
@@ -428,7 +434,7 @@ AOH.Game = (function () {
     const cost = amount * recruitCost(p);
     if (!G.cheats.infGold || p.owner !== G.playerId) { if (c.gold < cost) return false; c.gold -= cost; }
     p.troops += amount;
-    p.pop = Math.max(200, p.pop - amount * 22);
+    p.pop = Math.max(200, Math.round(p.pop - amount * 22 / G.econScale));
     computeCountry(c);
     return true;
   }

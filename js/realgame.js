@@ -155,6 +155,12 @@ AOH.RealGame = (function () {
       const l = groups.get(o); if (l) l.push(pid); else groups.set(o, [pid]);
     }
 
+    /* normalise the economy to procedural-sized provinces (see G.econScale); taken from
+       the era's starting populations so a reloaded save lands on the same factor */
+    let popSum = 0, popN = 0;
+    for (const p of G.provinces) if (!p.sea && p.pop > 0) { popSum += p.pop; popN++; }
+    G.econScale = popN ? U.clamp(26000 / (popSum / popN), 0.005, 4) : 1;
+
     const rng = G.rng;
     let idx = 0;
     for (const [oid, pids] of [...groups.entries()].sort((a, b) => b[1].length - a[1].length)) {
