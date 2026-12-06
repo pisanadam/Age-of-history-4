@@ -12,7 +12,7 @@ AOH.UI = (function () {
     el.ppName = $('#ppName'); el.ppBody = $('#ppBody');
     el.spTitle = $('#spTitle'); el.spBody = $('#spBody');
 
-    $('#ppClose').onclick = () => { g().G.selected = -1; refresh(); };
+    $('#ppClose').onclick = () => deselect();   // also disarms the pending move
     $('#spClose').onclick = () => { sidePanel = null; refresh(); };
     $('#btnEndTurn').onclick = doEndTurn;
     $('#btnMenu').onclick = () => AOH.Main.openMenu(true);
@@ -98,6 +98,7 @@ AOH.UI = (function () {
       const wasTap = dragging && !moved && performance.now() - downT < 600;
       dragging = false;
       if (!wasTap) return;
+      if (!touch(e) && e.button !== 0) return;   // right/middle button: the context menu handles it
       if (touch(e)) {
         // double tap zooms in, the way every other map does
         const now = performance.now();
@@ -123,12 +124,7 @@ AOH.UI = (function () {
       e.preventDefault();
       AOH.Render.zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.16 : 1 / 1.16);
     }, { passive: false });
-    cv.addEventListener('contextmenu', e => {
-      e.preventDefault();
-      if (moveFrom >= 0) { moveFrom = -1; AOH.Render.setHighlight(null); }
-      else { g().G.selected = -1; }
-      refresh();
-    });
+    cv.addEventListener('contextmenu', e => { e.preventDefault(); deselect(); });
   }
 
   /* procedural seas carry a bare name ("Lorarburg"), the real map's open ocean is
@@ -158,14 +154,24 @@ AOH.UI = (function () {
     if (r.bottom > innerHeight - 8) el.mapTip.style.top = (e.clientY - r.height - 16) + 'px';
   }
 
+  /* Let go of the selected province (and its armed move) in one step. */
+  function deselect() {
+    moveFrom = -1;
+    AOH.Render.setHighlight(null);
+    g().G.selected = -1;
+    refresh();
+  }
+
   function click(e) {
     const G = g().G;
     const pid = AOH.Render.provinceAt(e.clientX, e.clientY);
-    if (pid < 0) return;
-    if (AOH.Main.pickingCountry) { AOH.Main.pickCountryAt(pid); return; }
-    if (AOH.Sandbox.isOpen() && AOH.Sandbox.handleClick(pid)) return;
+    if (AOH.Main.pickingCountry) { if (pid >= 0) AOH.Main.pickCountryAt(pid); return; }
+    if (pid >= 0 && AOH.Sandbox.isOpen() && AOH.Sandbox.handleClick(pid)) return;
+    // clicking off the map, or the selected province again, lets it go
+    if (pid < 0 || pid === G.selected) { deselect(); return; }
 
-    if (moveFrom >= 0 && pid !== moveFrom) {
+    // an armed province only sends troops to its neighbours; anything else is simply a new selection
+    if (moveFrom >= 0 && pid !== moveFrom && g().P(moveFrom).neighbors.indexOf(pid) >= 0) {
       const err = g().canMove(moveFrom, pid, G.playerId);
       if (!err) { sendTroops(moveFrom, pid); return; }
       // the only thing standing between us and an attack is a war declaration: ask once
@@ -174,6 +180,8 @@ AOH.UI = (function () {
       toast(err, 'bad');
       return;
     }
+    // open water has nothing to show — unless our own fleet is sitting on it
+    if (g().P(pid).sea && g().P(pid).owner !== G.playerId) { deselect(); return; }
     G.selected = pid;
     moveFrom = -1;
     const p = g().P(pid);
@@ -280,8 +288,7 @@ AOH.UI = (function () {
       if (k === ' ') { e.preventDefault(); doEndTurn(); }
       else if (k === 'escape') {
         if (!el.modal.hidden) closeModal();
-        else if (moveFrom >= 0) { moveFrom = -1; AOH.Render.setHighlight(null); refresh(); }
-        else if (g().G.selected >= 0) { g().G.selected = -1; refresh(); }
+        else if (moveFrom >= 0 || g().G.selected >= 0) deselect();
         else AOH.Main.openMenu(true);
       }
       else if (e.key === 'F2') { e.preventDefault(); AOH.Sandbox.toggle(); }
