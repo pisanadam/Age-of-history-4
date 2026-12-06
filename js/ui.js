@@ -290,6 +290,7 @@ AOH.UI = (function () {
       else if (k >= '1' && k <= '9') { const m = D.MAPMODES[+k - 1]; if (m) { g().G.mapMode = m.id; AOH.Render.markDirty(); refresh(); } }
       else if (k === 'f') { AOH.Render.fit(); }
       else if (k === 't') toggleFullscreen();
+      else if (k === 'k') { sidePanel = sidePanel === 'auto' ? null : 'auto'; refresh(); }
       else if (k === 'c') { const p = g().player(); if (p && p.capital >= 0) AOH.Render.centerOn(p.capital); }
       else if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
         const step = 60;
@@ -381,6 +382,9 @@ AOH.UI = (function () {
 
     el.mapModes.querySelectorAll('[data-mm]').forEach(b => b.classList.toggle('on', b.dataset.mm === G.mapMode));
     document.querySelectorAll('#bottombar [data-panel]').forEach(b => b.classList.toggle('on', b.dataset.panel === sidePanel));
+    $('#btnAuto').classList.toggle('auto-on', !!G.autoCmd.on);
+    $('#tbIdeo').innerHTML = me ? U.esc(D.IDEOLOGY[me.ideology].ic + ' ' + D.IDEOLOGY[me.ideology].name) +
+      (G.autoCmd.on ? '<span class="auto-badge">🤖 YZ</span>' : '') : '—';
 
     renderProvPanel();
     renderSidePanel();
@@ -545,12 +549,77 @@ AOH.UI = (function () {
       country: ['🏛️ Ülke', panelCountry], diplo: ['🤝 Diplomasi', panelDiplo],
       tech: ['🔬 Teknoloji', panelTech], economy: ['💰 Ekonomi', panelEconomy],
       religion: ['🕊️ Din', panelReligion], formable: ['👑 Kurulabilir Medeniyetler', panelFormable],
-      ranking: ['📊 Sıralama', panelRanking], log: ['📜 Kayıtlar', panelLog]
+      ranking: ['📊 Sıralama', panelRanking], log: ['📜 Kayıtlar', panelLog],
+      auto: ['🤖 YZ Komutan', panelAuto]
     }[sidePanel];
     if (!R) { el.sidePanel.hidden = true; return; }
     el.spTitle.textContent = R[0];
     el.spBody.innerHTML = R[1](me);
     wireSide(me);
+  }
+
+  /* ══════════ AI commander ══════════ */
+  function panelAuto(me) {
+    const A = g().G.autoCmd, L = A.last;
+    const wars = g().alive().filter(c => c.id !== me.id && g().atWar(me.id, c.id));
+    return `<div class="sec">
+        <div class="hint" style="margin-bottom:9px">Açıkken her tur sonunda yapay zekâ <b>senin ordularını</b> yönetir:
+          cepheye asker toplar, yedekleri sıcak cepheye yürütür, düşman illerine birlikte saldırır,
+          baskı altındaki illerde garnizon bırakır. <b>Savaş ilanı, barış, diplomasi, yapı ve teknoloji senin elinde kalır.</b></div>
+        <button class="${A.on ? 'btn bad' : 'gold-btn'}" id="auToggle" style="width:100%">
+          ${A.on ? '⏹ YZ Komutanı Durdur' : '▶ YZ Komutanı Başlat'}</button>
+      </div>
+      <div class="sec"><div class="sec-t">Görevler</div>
+        <label class="switch-row"><span>🪖 Asker topla</span><input type="checkbox" id="auRec" ${A.recruit ? 'checked' : ''}></label>
+        <label class="switch-row"><span>⚔️ Ordu hareketleri ve saldırı</span><input type="checkbox" id="auMove" ${A.move ? 'checked' : ''}></label>
+        <label class="switch-row"><span>🏳️ Sahipsiz toprakları al</span><input type="checkbox" id="auNeu" ${A.neutral ? 'checked' : ''}></label>
+        <div class="field" style="margin-top:6px"><label>Asker bütçesi: hazinenin <output id="auBudO">%${Math.round(A.budget * 100)}</output>'i</label>
+          <input type="range" id="auBud" min="0" max="100" step="5" value="${Math.round(A.budget * 100)}"></div>
+      </div>
+      <div class="sec"><div class="sec-t">Durum</div>
+        <div class="kv"><span>Savaşta olduğun devlet</span><b class="${wars.length ? 'neg' : 'neu'}">${wars.length || 'yok'}</b></div>
+        ${wars.length ? '' : `<div class="muted tiny" style="margin:2px 0 6px">Savaş yokken komutan yalnızca orduyu sınıra dizer${A.neutral ? ' ve sahipsiz toprakları alır' : ''}. Saldırmak için önce savaş ilan et.</div>`}
+        ${L ? `<div class="kv"><span>Son tur toplanan asker</span><b>+${U.fmt(L.recruited)} <span class="muted tiny">(${U.fmtShort(L.spent)}🪙)</span></b></div>
+          <div class="kv"><span>Saldırı</span><b>${L.battles} <span class="muted tiny">(${L.won} zafer · ${L.lost} yenilgi)</span></b></div>
+          <div class="kv"><span>İl değişimi</span><b class="${L.gained > 0 ? 'pos' : L.gained < 0 ? 'neg' : ''}">${L.gained > 0 ? '+' : ''}${L.gained}</b></div>`
+          : '<div class="muted tiny">Henüz bir tur oynamadı.</div>'}
+        <button class="btn" id="auNow" style="width:100%;margin-top:8px">⚡ Bu turun hamlelerini şimdi yap</button>
+        <div class="muted tiny" style="margin-top:4px">Turu bitirmeden komutanı bir kez çalıştırır; ne yaptığını haritada görürsün.</div>
+      </div>`;
+  }
+  function wireAuto(me) {
+    const B = el.spBody, A = g().G.autoCmd;
+    const t = B.querySelector('#auToggle'); if (!t) return;
+    t.onclick = () => {
+      A.on = !A.on;
+      toast(A.on ? '🤖 YZ komutan orduların başında' : 'Ordular yeniden senin komutanda', A.on ? 'good' : '');
+      refresh();
+    };
+    B.querySelector('#auRec').onchange = e => { A.recruit = e.target.checked; };
+    B.querySelector('#auMove').onchange = e => { A.move = e.target.checked; };
+    B.querySelector('#auNeu').onchange = e => { A.neutral = e.target.checked; refresh(); };
+    const bud = B.querySelector('#auBud');
+    bud.oninput = () => { A.budget = +bud.value / 100; B.querySelector('#auBudO').textContent = '%' + bud.value; };
+    B.querySelector('#auNow').onclick = () => runCommanderNow();
+  }
+  function runCommanderNow() {
+    const G = g().G, me = g().player();
+    if (!me) return;
+    moveFrom = -1; AOH.Render.setHighlight(null);
+    const L = AOH.AI.command(me, G.autoCmd,
+      (a, b, hostile) => AOH.Render.pushArrow(a, b, hostile ? '#e05c5c' : '#7fc7ff'));
+    G.autoCmd.last = L;
+    AOH.Render.markDirtyStats();
+    if (!L) return;
+    const parts = [];
+    if (L.recruited) parts.push('+' + U.fmt(L.recruited) + ' asker');
+    if (L.battles) parts.push(L.battles + ' saldırı (' + L.won + ' zafer)');
+    if (L.gained) parts.push((L.gained > 0 ? '+' : '') + L.gained + ' il');
+    if (parts.length) g().log('🤖 YZ komutan: ' + parts.join(', '), 'k');
+    toast('🤖 ' + (parts.length ? parts.join(' · ') : 'Yapılacak hamle bulunamadı'), L.gained > 0 || L.won ? 'good' : '');
+    g().checkVictory();
+    if (G.over) AOH.Main.gameOver();
+    refresh();
   }
 
   function panelCountry(me) {
@@ -703,6 +772,7 @@ AOH.UI = (function () {
 
   function wireSide(me) {
     const B = el.spBody;
+    if (sidePanel === 'auto') { wireAuto(me); return; }
     B.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
       const cid = +b.dataset.c, act = b.dataset.d;
       if (act === 'war') confirmWar(cid);

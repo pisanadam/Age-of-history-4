@@ -456,6 +456,14 @@ input[type=range]{width:100%;accent-color:var(--gold);cursor:pointer;height:20px
   .tool-btn{height:40px;min-width:40px}
 }
 
+/* AI commander: the bottom-bar button glows while it is in charge */
+.tool-btn.auto-on{background:rgba(90,169,230,.2);border-color:var(--info)}
+.tool-btn.auto-on span{color:var(--info)}
+.auto-badge{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:9px;font:700 9.5px Inter,sans-serif;
+  letter-spacing:.3px;background:rgba(90,169,230,.2);color:var(--info);border:1px solid rgba(90,169,230,.5);vertical-align:middle}
+.switch-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;cursor:pointer}
+.switch-row input{width:18px;height:18px;accent-color:var(--gold)}
+
 </style>
 </head>
 <body>
@@ -518,6 +526,7 @@ input[type=range]{width:100%;accent-color:var(--gold);cursor:pointer;height:20px
     <div class="bb-group" id="mapModes"></div>
     <div class="bb-spacer"></div>
     <div class="bb-group">
+      <button class="tool-btn" data-panel="auto" id="btnAuto" title="YZ Komutan — ordularını yapay zekâ yönetsin (K)">🤖<span>YZ Komutan</span></button>
       <button class="tool-btn" data-panel="country"  title="Ülke">🏛️<span>Ülke</span></button>
       <button class="tool-btn" data-panel="diplo"    title="Diplomasi">🤝<span>Diplomasi</span></button>
       <button class="tool-btn" data-panel="tech"     title="Teknoloji">🔬<span>Teknoloji</span></button>
@@ -1342,7 +1351,10 @@ AOH.Game = (function () {
       freezeAI: false, maxFort: false, incomeMul: 1, combatMul: 1, aiPassive: false,
       noUnrest: false, fastGrowth: false, autoConvert: false
     },
-    stats: { battles: 0, conquered: 0, warsDeclared: 0 }
+    stats: { battles: 0, conquered: 0, warsDeclared: 0 },
+    /* AI commander for the player's own armies: recruits with up to `budget` of the
+       treasury and moves/attacks every turn. Diplomacy stays with the player. */
+    autoCmd: { on: false, recruit: true, move: true, neutral: true, budget: 0.5, last: null }
   };
 
   /* ══════════ helpers ══════════ */
@@ -1951,6 +1963,16 @@ AOH.Game = (function () {
   /* ══════════ turn cycle ══════════ */
   function endTurn(onDone) {
     if (G.over) return;
+    // the player's AI commander moves first, as the player would have
+    const me = player();
+    if (G.autoCmd.on && me && me.alive) {
+      G.autoCmd.last = AOH.AI.command(me, G.autoCmd,
+        (a, b, hostile) => AOH.Render && AOH.Render.pushArrow(a, b, hostile ? '#e05c5c' : '#7fc7ff'));
+      const L = G.autoCmd.last;
+      if (L && (L.battles || L.recruited || L.won))
+        log('🤖 YZ komutan: +' + L.recruited + ' asker, ' + L.battles + ' saldırı (' + L.won + ' zafer, ' +
+          L.lost + ' yenilgi)' + (L.gained ? ', ' + (L.gained > 0 ? '+' : '') + L.gained + ' il' : ''), 'k');
+    }
     // AI phase
     if (!G.cheats.freezeAI) AOH.AI.runAll();
     // economy phase
@@ -2034,6 +2056,7 @@ AOH.Game = (function () {
     return JSON.stringify({
       v: 3, seed: G.seed, year: G.year, turn: G.turn, ypt: G.ypt,
       scenario: G.scenario.id, playerId: G.playerId, cheats: G.cheats,
+      autoCmd: Object.assign({}, G.autoCmd, { last: null }),
       mapOpt: G.mapOpt, real: !!G.realWorld, era: G.realWorld ? G.scenario.id.split(':')[1] : null,
       countries: G.countries.map(c => ({
         id: c.id, name: c.name, col: c.col, alive: c.alive, ai: c.ai, gold: Math.round(c.gold),
@@ -2070,6 +2093,7 @@ AOH.Game = (function () {
     G.countries.forEach(c => { if (c.capital >= 0 && G.provinces[c.capital] && G.provinces[c.capital].owner === c.id) {} });
     G.year = s.year; G.turn = s.turn; G.ypt = s.ypt; G.playerId = s.playerId;
     Object.assign(G.cheats, s.cheats || {});
+    Object.assign(G.autoCmd, { on: false, last: null }, s.autoCmd || {}, { last: null });
     if (s.real) AOH.RealGame.buildHistoricalFormables(); else buildFormables(G.rng);
     computeAll();
     AOH.Render && AOH.Render.markDirty();
@@ -2914,9 +2938,24 @@ AOH.AI = (function () {
     }
   }
 
-  function runOne(c, live, idx) {
+  /* `cmd` set means this is the player's own army run by the AI commander: it only
+     recruits (within the budget the player allowed) and moves troops. It never declares
+     war, makes peace, develops, builds or forms anything — those stay the player's. */
+  function runOne(c, live, idx, cmd) {
     const g = Gm(), G = g.G, P = g.P, C = g.C, rng = G.rng;
-    const pr = per(c);
+    const pr = cmd ? { war: 1, exp: 1, eco: 1, dip: 1 } : per(c);
+    const st = cmd ? cmd.stats : null;
+    const move = (a, b, n) => {
+      const before = P(b).owner;
+      const res = g.moveTroops(a, b, n);
+      if (cmd && res && res.ok) {
+        if (res.type === 'battle') { st.battles++; if (res.win) st.won++; else st.lost++; }
+        else if (res.type === 'occupy') { st.battles++; st.won++; }
+        else st.moves++;
+        if (cmd.onMove && res.type !== 'move') cmd.onMove(a, b, before >= 0 && before !== c.id);
+      }
+      return res;
+    };
     if (!live) live = g.alive();
     if (!idx) idx = buildIndex(g);
     const myRels = idx.rels.get(c.id) || [];
@@ -2974,6 +3013,7 @@ AOH.AI = (function () {
        treasury is for once manpower — not gold — is the thing running out. */
     let budget = c.gold * (atWarNow ? 0.8 : 0.45 + pr.war * 0.26);
     if (c.warExh > 40 && !atWarNow) budget *= 0.7;
+    if (cmd) budget = cmd.recruit ? c.gold * cmd.budget : 0;
 
     const recruitTargets = (frontier.length ? frontier : c.provinces).slice()
       .sort((a, b) => (pressure.get(b) || 0) - (pressure.get(a) || 0) || P(b).dev - P(a).dev)
@@ -2987,12 +3027,12 @@ AOH.AI = (function () {
       // the hottest province gets a full share, the quiet ones a slice
       const share = pressure.has(pid) ? budget * 0.5 : budget / Math.max(3, recruitTargets.length);
       const n = Math.min(cap, Math.floor(share / cost));
-      if (n > 0 && g.recruit(pid, n)) budget -= n * cost;
+      if (n > 0 && g.recruit(pid, n)) { budget -= n * cost; if (st) { st.recruited += n; st.spent += n * cost; } }
     }
 
     /* Gold left over buys development: more population means more manpower next war,
        and a treasury sitting at six figures is a treasury doing nothing. */
-    let spare = c.gold - (atWarNow ? 400 : 150);
+    let spare = cmd ? 0 : c.gold - (atWarNow ? 400 : 150);
     if (spare > 0) {
       const devPool = c.provinces.map(pid => P(pid))
         .filter(p => !p.sea && g.canDevelop(p))
@@ -3008,7 +3048,7 @@ AOH.AI = (function () {
     /* Buildings — a rich state used to put up one a turn at best and sat on the rest of
        its treasury for the whole game. Barracks and farms are also what lifts the
        manpower ceiling, which is the thing that actually limits its armies. */
-    if (c.gold > 400) {
+    if (!cmd && c.gold > 400) {
       // a couple of sites a turn, more when the treasury is deep; picked by sampling
       // rather than sorting, since a big empire has hundreds of provinces
       const rounds = Math.min(3, 1 + Math.floor(c.gold / 20000) + (rng.chance(pr.eco * 0.5) ? 1 : 0));
@@ -3030,7 +3070,7 @@ AOH.AI = (function () {
     }
 
     /* ── 4. peace and war ── */
-    for (const oid of myWars) {
+    if (!cmd) for (const oid of myWars) {
       const o = C(oid);
       const mine = c.armySize + c.provinces.length * 3;
       const theirs = o.armySize + o.provinces.length * 3;
@@ -3042,7 +3082,7 @@ AOH.AI = (function () {
       }
     }
 
-    if (!atWarNow && c.stability > 28 && c.warExh < 45) {
+    if (!cmd && !atWarNow && c.stability > 28 && c.warExh < 45) {
       const cands = [];
       for (const [oid, force] of threats) {
         const o = C(oid);
@@ -3089,6 +3129,8 @@ AOH.AI = (function () {
       return Math.max(0, free - hold);
     };
 
+    if (cmd && !cmd.move) return;
+
     const targets = new Map();                     // target pid -> [our neighbours]
     for (const pid of c.provinces) {
       if (usable(pid) <= 0) continue;
@@ -3097,6 +3139,7 @@ AOH.AI = (function () {
         if (nb.waste || nb.owner === c.id) continue;
         if (nb.sea) continue;                      // sea moves are their own pass
         if (nb.owner >= 0 && !enemies.has(nb.owner)) continue;
+        if (cmd && nb.owner < 0 && !cmd.neutral) continue;
         const l = targets.get(n); if (l) l.push(pid); else targets.set(n, [pid]);
       }
     }
@@ -3132,7 +3175,7 @@ AOH.AI = (function () {
         // swallow an army that three others could have used
         const want = Math.max(2, Math.ceil(plan.need - sent));
         const amount = Math.min(have, want);
-        const res = g.moveTroops(src, plan.tid, amount);
+        const res = move(src, plan.tid, amount);
         spent.set(src, (spent.get(src) || 0) + amount);
         sent += amount;
         acted++;
@@ -3157,7 +3200,7 @@ AOH.AI = (function () {
         if (P(n).owner !== c.id) continue;
         bestD = nd; best = n;
       }
-      if (best >= 0) g.moveTroops(pid, best, Math.floor(free * 0.85));
+      if (best >= 0) move(pid, best, Math.floor(free * 0.85));
     }
 
     /* ── 7. over the water ──
@@ -3187,7 +3230,8 @@ AOH.AI = (function () {
           }
           if (!worth) continue;
           const amount = Math.floor(have * 0.9);
-          if (g.moveTroops(pid, n, amount)) {
+          const r = move(pid, n, amount);
+          if (r && r.ok) {
             spent.set(pid, (spent.get(pid) || 0) + amount);
             landings++;
           }
@@ -3195,6 +3239,8 @@ AOH.AI = (function () {
         }
       }
     }
+
+    if (cmd) return;
 
     /* ── 8. diplomacy: only over states we already have a relation with, plus our
            immediate neighbours — keeps the relation table sparse on huge maps. */
@@ -3218,7 +3264,22 @@ AOH.AI = (function () {
     }
   }
 
-  return { runAll, runOne };
+  /* The player's AI commander. Returns what it did, for the report. */
+  function command(c, opt, onMove) {
+    const g = Gm();
+    if (!c || !c.alive) return null;
+    const stats = { recruited: 0, spent: 0, battles: 0, won: 0, lost: 0, moves: 0 };
+    const startProv = c.provinces.length;
+    runOne(c, g.alive(), null, {
+      recruit: opt.recruit, move: opt.move, neutral: opt.neutral,
+      budget: U.clamp(opt.budget, 0, 1), stats, onMove
+    });
+    g.computeCountry(c);
+    stats.gained = c.provinces.length - startProv;
+    return stats;
+  }
+
+  return { runAll, runOne, command };
 })();
 
 /* ===== js/render.js ===== */
@@ -4363,6 +4424,7 @@ AOH.UI = (function () {
       else if (k >= '1' && k <= '9') { const m = D.MAPMODES[+k - 1]; if (m) { g().G.mapMode = m.id; AOH.Render.markDirty(); refresh(); } }
       else if (k === 'f') { AOH.Render.fit(); }
       else if (k === 't') toggleFullscreen();
+      else if (k === 'k') { sidePanel = sidePanel === 'auto' ? null : 'auto'; refresh(); }
       else if (k === 'c') { const p = g().player(); if (p && p.capital >= 0) AOH.Render.centerOn(p.capital); }
       else if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
         const step = 60;
@@ -4454,6 +4516,9 @@ AOH.UI = (function () {
 
     el.mapModes.querySelectorAll('[data-mm]').forEach(b => b.classList.toggle('on', b.dataset.mm === G.mapMode));
     document.querySelectorAll('#bottombar [data-panel]').forEach(b => b.classList.toggle('on', b.dataset.panel === sidePanel));
+    $('#btnAuto').classList.toggle('auto-on', !!G.autoCmd.on);
+    $('#tbIdeo').innerHTML = me ? U.esc(D.IDEOLOGY[me.ideology].ic + ' ' + D.IDEOLOGY[me.ideology].name) +
+      (G.autoCmd.on ? '<span class="auto-badge">🤖 YZ</span>' : '') : '—';
 
     renderProvPanel();
     renderSidePanel();
@@ -4618,12 +4683,77 @@ AOH.UI = (function () {
       country: ['🏛️ Ülke', panelCountry], diplo: ['🤝 Diplomasi', panelDiplo],
       tech: ['🔬 Teknoloji', panelTech], economy: ['💰 Ekonomi', panelEconomy],
       religion: ['🕊️ Din', panelReligion], formable: ['👑 Kurulabilir Medeniyetler', panelFormable],
-      ranking: ['📊 Sıralama', panelRanking], log: ['📜 Kayıtlar', panelLog]
+      ranking: ['📊 Sıralama', panelRanking], log: ['📜 Kayıtlar', panelLog],
+      auto: ['🤖 YZ Komutan', panelAuto]
     }[sidePanel];
     if (!R) { el.sidePanel.hidden = true; return; }
     el.spTitle.textContent = R[0];
     el.spBody.innerHTML = R[1](me);
     wireSide(me);
+  }
+
+  /* ══════════ AI commander ══════════ */
+  function panelAuto(me) {
+    const A = g().G.autoCmd, L = A.last;
+    const wars = g().alive().filter(c => c.id !== me.id && g().atWar(me.id, c.id));
+    return `<div class="sec">
+        <div class="hint" style="margin-bottom:9px">Açıkken her tur sonunda yapay zekâ <b>senin ordularını</b> yönetir:
+          cepheye asker toplar, yedekleri sıcak cepheye yürütür, düşman illerine birlikte saldırır,
+          baskı altındaki illerde garnizon bırakır. <b>Savaş ilanı, barış, diplomasi, yapı ve teknoloji senin elinde kalır.</b></div>
+        <button class="${A.on ? 'btn bad' : 'gold-btn'}" id="auToggle" style="width:100%">
+          ${A.on ? '⏹ YZ Komutanı Durdur' : '▶ YZ Komutanı Başlat'}</button>
+      </div>
+      <div class="sec"><div class="sec-t">Görevler</div>
+        <label class="switch-row"><span>🪖 Asker topla</span><input type="checkbox" id="auRec" ${A.recruit ? 'checked' : ''}></label>
+        <label class="switch-row"><span>⚔️ Ordu hareketleri ve saldırı</span><input type="checkbox" id="auMove" ${A.move ? 'checked' : ''}></label>
+        <label class="switch-row"><span>🏳️ Sahipsiz toprakları al</span><input type="checkbox" id="auNeu" ${A.neutral ? 'checked' : ''}></label>
+        <div class="field" style="margin-top:6px"><label>Asker bütçesi: hazinenin <output id="auBudO">%${Math.round(A.budget * 100)}</output>'i</label>
+          <input type="range" id="auBud" min="0" max="100" step="5" value="${Math.round(A.budget * 100)}"></div>
+      </div>
+      <div class="sec"><div class="sec-t">Durum</div>
+        <div class="kv"><span>Savaşta olduğun devlet</span><b class="${wars.length ? 'neg' : 'neu'}">${wars.length || 'yok'}</b></div>
+        ${wars.length ? '' : `<div class="muted tiny" style="margin:2px 0 6px">Savaş yokken komutan yalnızca orduyu sınıra dizer${A.neutral ? ' ve sahipsiz toprakları alır' : ''}. Saldırmak için önce savaş ilan et.</div>`}
+        ${L ? `<div class="kv"><span>Son tur toplanan asker</span><b>+${U.fmt(L.recruited)} <span class="muted tiny">(${U.fmtShort(L.spent)}🪙)</span></b></div>
+          <div class="kv"><span>Saldırı</span><b>${L.battles} <span class="muted tiny">(${L.won} zafer · ${L.lost} yenilgi)</span></b></div>
+          <div class="kv"><span>İl değişimi</span><b class="${L.gained > 0 ? 'pos' : L.gained < 0 ? 'neg' : ''}">${L.gained > 0 ? '+' : ''}${L.gained}</b></div>`
+          : '<div class="muted tiny">Henüz bir tur oynamadı.</div>'}
+        <button class="btn" id="auNow" style="width:100%;margin-top:8px">⚡ Bu turun hamlelerini şimdi yap</button>
+        <div class="muted tiny" style="margin-top:4px">Turu bitirmeden komutanı bir kez çalıştırır; ne yaptığını haritada görürsün.</div>
+      </div>`;
+  }
+  function wireAuto(me) {
+    const B = el.spBody, A = g().G.autoCmd;
+    const t = B.querySelector('#auToggle'); if (!t) return;
+    t.onclick = () => {
+      A.on = !A.on;
+      toast(A.on ? '🤖 YZ komutan orduların başında' : 'Ordular yeniden senin komutanda', A.on ? 'good' : '');
+      refresh();
+    };
+    B.querySelector('#auRec').onchange = e => { A.recruit = e.target.checked; };
+    B.querySelector('#auMove').onchange = e => { A.move = e.target.checked; };
+    B.querySelector('#auNeu').onchange = e => { A.neutral = e.target.checked; refresh(); };
+    const bud = B.querySelector('#auBud');
+    bud.oninput = () => { A.budget = +bud.value / 100; B.querySelector('#auBudO').textContent = '%' + bud.value; };
+    B.querySelector('#auNow').onclick = () => runCommanderNow();
+  }
+  function runCommanderNow() {
+    const G = g().G, me = g().player();
+    if (!me) return;
+    moveFrom = -1; AOH.Render.setHighlight(null);
+    const L = AOH.AI.command(me, G.autoCmd,
+      (a, b, hostile) => AOH.Render.pushArrow(a, b, hostile ? '#e05c5c' : '#7fc7ff'));
+    G.autoCmd.last = L;
+    AOH.Render.markDirtyStats();
+    if (!L) return;
+    const parts = [];
+    if (L.recruited) parts.push('+' + U.fmt(L.recruited) + ' asker');
+    if (L.battles) parts.push(L.battles + ' saldırı (' + L.won + ' zafer)');
+    if (L.gained) parts.push((L.gained > 0 ? '+' : '') + L.gained + ' il');
+    if (parts.length) g().log('🤖 YZ komutan: ' + parts.join(', '), 'k');
+    toast('🤖 ' + (parts.length ? parts.join(' · ') : 'Yapılacak hamle bulunamadı'), L.gained > 0 || L.won ? 'good' : '');
+    g().checkVictory();
+    if (G.over) AOH.Main.gameOver();
+    refresh();
   }
 
   function panelCountry(me) {
@@ -4776,6 +4906,7 @@ AOH.UI = (function () {
 
   function wireSide(me) {
     const B = el.spBody;
+    if (sidePanel === 'auto') { wireAuto(me); return; }
     B.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
       const cid = +b.dataset.c, act = b.dataset.d;
       if (act === 'war') confirmWar(cid);
@@ -6617,6 +6748,8 @@ AOH.Main = (function () {
         <p>Saldırı gücü askerin × askeri teknoloji × yönetim biçimi; savunma ise arazi, kale seviyesi ve savunanın teknolojisiyle çarpılır. Kazanırsan il el değiştirir, kaybedersen gönderdiğin ordu yok olur. Bir ilden çıkan asker o tur tekrar hareket edemez.</p>
         <div class="sec-t">Ekonomi & İstikrar</div>
         <p>Gelir nüfus, gelişmişlik, arazi, kaynak ve yapılara bağlıdır. Bir ilin panelinden <b>Geliştir</b> diyerek altın karşılığı gelişmişliğini yükseltebilirsin; bu hem geliri hem nüfus artışını besler. Ordu bakımı gelirden düşer; hazine eksiye düşerse askerler firar eder. Devlet dininden farklı iller daha az gelir üretir ve istikrarı düşürür.</p>
+        <div class="sec-t">🤖 YZ Komutan</div>
+        <p>Alt çubuktaki <b>YZ Komutan</b> (ya da <b>K</b>) ile ordularını yapay zekâya bırakabilirsin: her tur asker toplar, yedekleri cepheye yürütür ve savaşta olduğun devletlere birlikte saldırır. Ne kadar altın harcayacağını sen belirlersin; savaş ilanı, barış ve diplomasi yine senin elinde.</p>
         <div class="sec-t">Kurulabilir Medeniyetler</div>
         <p>Bir bölgenin veya kıtanın yeterli kısmını ele geçirince yeni bir medeniyet kurabilir, ad/renk/bayrak değiştirip teknoloji bonusu alırsın.</p>
         <div class="sec-t">Sandbox (F2)</div>
@@ -6630,6 +6763,7 @@ AOH.Main = (function () {
           <div class="kv"><span>Haritayı sığdır</span><b>F</b></div>
           <div class="kv"><span>Başkente git</span><b>C</b></div>
           <div class="kv"><span>Tam ekran</span><b>T</b></div>
+          <div class="kv"><span>YZ Komutan</span><b>K</b></div>
           <div class="kv"><span>Kaydır</span><b>WASD / Oklar / sürükle</b></div>
           <div class="kv"><span>Yakınlaş</span><b>Tekerlek / +−</b></div>
           <div class="kv"><span>Sandbox</span><b>F2</b></div>

@@ -132,6 +132,8 @@ AOH.Main = (function () {
         <p>Saldırı gücü askerin × askeri teknoloji × yönetim biçimi; savunma ise arazi, kale seviyesi ve savunanın teknolojisiyle çarpılır. Kazanırsan il el değiştirir, kaybedersen gönderdiğin ordu yok olur. Bir ilden çıkan asker o tur tekrar hareket edemez.</p>
         <div class="sec-t">Ekonomi & İstikrar</div>
         <p>Gelir nüfus, gelişmişlik, arazi, kaynak ve yapılara bağlıdır. Bir ilin panelinden <b>Geliştir</b> diyerek altın karşılığı gelişmişliğini yükseltebilirsin; bu hem geliri hem nüfus artışını besler. Ordu bakımı gelirden düşer; hazine eksiye düşerse askerler firar eder. Devlet dininden farklı iller daha az gelir üretir ve istikrarı düşürür.</p>
+        <div class="sec-t">🤖 YZ Komutan</div>
+        <p>Alt çubuktaki <b>YZ Komutan</b> (ya da <b>K</b>) ile ordularını yapay zekâya bırakabilirsin: her tur asker toplar, yedekleri cepheye yürütür ve savaşta olduğun devletlere birlikte saldırır. Ne kadar altın harcayacağını sen belirlersin; savaş ilanı, barış ve diplomasi yine senin elinde.</p>
         <div class="sec-t">Kurulabilir Medeniyetler</div>
         <p>Bir bölgenin veya kıtanın yeterli kısmını ele geçirince yeni bir medeniyet kurabilir, ad/renk/bayrak değiştirip teknoloji bonusu alırsın.</p>
         <div class="sec-t">Sandbox (F2)</div>
@@ -145,6 +147,7 @@ AOH.Main = (function () {
           <div class="kv"><span>Haritayı sığdır</span><b>F</b></div>
           <div class="kv"><span>Başkente git</span><b>C</b></div>
           <div class="kv"><span>Tam ekran</span><b>T</b></div>
+          <div class="kv"><span>YZ Komutan</span><b>K</b></div>
           <div class="kv"><span>Kaydır</span><b>WASD / Oklar / sürükle</b></div>
           <div class="kv"><span>Yakınlaş</span><b>Tekerlek / +−</b></div>
           <div class="kv"><span>Sandbox</span><b>F2</b></div>

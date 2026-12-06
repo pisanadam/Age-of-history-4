@@ -19,7 +19,10 @@ AOH.Game = (function () {
       freezeAI: false, maxFort: false, incomeMul: 1, combatMul: 1, aiPassive: false,
       noUnrest: false, fastGrowth: false, autoConvert: false
     },
-    stats: { battles: 0, conquered: 0, warsDeclared: 0 }
+    stats: { battles: 0, conquered: 0, warsDeclared: 0 },
+    /* AI commander for the player's own armies: recruits with up to `budget` of the
+       treasury and moves/attacks every turn. Diplomacy stays with the player. */
+    autoCmd: { on: false, recruit: true, move: true, neutral: true, budget: 0.5, last: null }
   };
 
   /* ══════════ helpers ══════════ */
@@ -628,6 +631,16 @@ AOH.Game = (function () {
   /* ══════════ turn cycle ══════════ */
   function endTurn(onDone) {
     if (G.over) return;
+    // the player's AI commander moves first, as the player would have
+    const me = player();
+    if (G.autoCmd.on && me && me.alive) {
+      G.autoCmd.last = AOH.AI.command(me, G.autoCmd,
+        (a, b, hostile) => AOH.Render && AOH.Render.pushArrow(a, b, hostile ? '#e05c5c' : '#7fc7ff'));
+      const L = G.autoCmd.last;
+      if (L && (L.battles || L.recruited || L.won))
+        log('🤖 YZ komutan: +' + L.recruited + ' asker, ' + L.battles + ' saldırı (' + L.won + ' zafer, ' +
+          L.lost + ' yenilgi)' + (L.gained ? ', ' + (L.gained > 0 ? '+' : '') + L.gained + ' il' : ''), 'k');
+    }
     // AI phase
     if (!G.cheats.freezeAI) AOH.AI.runAll();
     // economy phase
@@ -711,6 +724,7 @@ AOH.Game = (function () {
     return JSON.stringify({
       v: 3, seed: G.seed, year: G.year, turn: G.turn, ypt: G.ypt,
       scenario: G.scenario.id, playerId: G.playerId, cheats: G.cheats,
+      autoCmd: Object.assign({}, G.autoCmd, { last: null }),
       mapOpt: G.mapOpt, real: !!G.realWorld, era: G.realWorld ? G.scenario.id.split(':')[1] : null,
       countries: G.countries.map(c => ({
         id: c.id, name: c.name, col: c.col, alive: c.alive, ai: c.ai, gold: Math.round(c.gold),
@@ -747,6 +761,7 @@ AOH.Game = (function () {
     G.countries.forEach(c => { if (c.capital >= 0 && G.provinces[c.capital] && G.provinces[c.capital].owner === c.id) {} });
     G.year = s.year; G.turn = s.turn; G.ypt = s.ypt; G.playerId = s.playerId;
     Object.assign(G.cheats, s.cheats || {});
+    Object.assign(G.autoCmd, { on: false, last: null }, s.autoCmd || {}, { last: null });
     if (s.real) AOH.RealGame.buildHistoricalFormables(); else buildFormables(G.rng);
     computeAll();
     AOH.Render && AOH.Render.markDirty();

@@ -31,9 +31,24 @@ AOH.AI = (function () {
     }
   }
 
-  function runOne(c, live, idx) {
+  /* `cmd` set means this is the player's own army run by the AI commander: it only
+     recruits (within the budget the player allowed) and moves troops. It never declares
+     war, makes peace, develops, builds or forms anything — those stay the player's. */
+  function runOne(c, live, idx, cmd) {
     const g = Gm(), G = g.G, P = g.P, C = g.C, rng = G.rng;
-    const pr = per(c);
+    const pr = cmd ? { war: 1, exp: 1, eco: 1, dip: 1 } : per(c);
+    const st = cmd ? cmd.stats : null;
+    const move = (a, b, n) => {
+      const before = P(b).owner;
+      const res = g.moveTroops(a, b, n);
+      if (cmd && res && res.ok) {
+        if (res.type === 'battle') { st.battles++; if (res.win) st.won++; else st.lost++; }
+        else if (res.type === 'occupy') { st.battles++; st.won++; }
+        else st.moves++;
+        if (cmd.onMove && res.type !== 'move') cmd.onMove(a, b, before >= 0 && before !== c.id);
+      }
+      return res;
+    };
     if (!live) live = g.alive();
     if (!idx) idx = buildIndex(g);
     const myRels = idx.rels.get(c.id) || [];
@@ -91,6 +106,7 @@ AOH.AI = (function () {
        treasury is for once manpower — not gold — is the thing running out. */
     let budget = c.gold * (atWarNow ? 0.8 : 0.45 + pr.war * 0.26);
     if (c.warExh > 40 && !atWarNow) budget *= 0.7;
+    if (cmd) budget = cmd.recruit ? c.gold * cmd.budget : 0;
 
     const recruitTargets = (frontier.length ? frontier : c.provinces).slice()
       .sort((a, b) => (pressure.get(b) || 0) - (pressure.get(a) || 0) || P(b).dev - P(a).dev)
@@ -104,12 +120,12 @@ AOH.AI = (function () {
       // the hottest province gets a full share, the quiet ones a slice
       const share = pressure.has(pid) ? budget * 0.5 : budget / Math.max(3, recruitTargets.length);
       const n = Math.min(cap, Math.floor(share / cost));
-      if (n > 0 && g.recruit(pid, n)) budget -= n * cost;
+      if (n > 0 && g.recruit(pid, n)) { budget -= n * cost; if (st) { st.recruited += n; st.spent += n * cost; } }
     }
 
     /* Gold left over buys development: more population means more manpower next war,
        and a treasury sitting at six figures is a treasury doing nothing. */
-    let spare = c.gold - (atWarNow ? 400 : 150);
+    let spare = cmd ? 0 : c.gold - (atWarNow ? 400 : 150);
     if (spare > 0) {
       const devPool = c.provinces.map(pid => P(pid))
         .filter(p => !p.sea && g.canDevelop(p))
@@ -125,7 +141,7 @@ AOH.AI = (function () {
     /* Buildings — a rich state used to put up one a turn at best and sat on the rest of
        its treasury for the whole game. Barracks and farms are also what lifts the
        manpower ceiling, which is the thing that actually limits its armies. */
-    if (c.gold > 400) {
+    if (!cmd && c.gold > 400) {
       // a couple of sites a turn, more when the treasury is deep; picked by sampling
       // rather than sorting, since a big empire has hundreds of provinces
       const rounds = Math.min(3, 1 + Math.floor(c.gold / 20000) + (rng.chance(pr.eco * 0.5) ? 1 : 0));
@@ -147,7 +163,7 @@ AOH.AI = (function () {
     }
 
     /* ── 4. peace and war ── */
-    for (const oid of myWars) {
+    if (!cmd) for (const oid of myWars) {
       const o = C(oid);
       const mine = c.armySize + c.provinces.length * 3;
       const theirs = o.armySize + o.provinces.length * 3;
@@ -159,7 +175,7 @@ AOH.AI = (function () {
       }
     }
 
-    if (!atWarNow && c.stability > 28 && c.warExh < 45) {
+    if (!cmd && !atWarNow && c.stability > 28 && c.warExh < 45) {
       const cands = [];
       for (const [oid, force] of threats) {
         const o = C(oid);
@@ -206,6 +222,8 @@ AOH.AI = (function () {
       return Math.max(0, free - hold);
     };
 
+    if (cmd && !cmd.move) return;
+
     const targets = new Map();                     // target pid -> [our neighbours]
     for (const pid of c.provinces) {
       if (usable(pid) <= 0) continue;
@@ -214,6 +232,7 @@ AOH.AI = (function () {
         if (nb.waste || nb.owner === c.id) continue;
         if (nb.sea) continue;                      // sea moves are their own pass
         if (nb.owner >= 0 && !enemies.has(nb.owner)) continue;
+        if (cmd && nb.owner < 0 && !cmd.neutral) continue;
         const l = targets.get(n); if (l) l.push(pid); else targets.set(n, [pid]);
       }
     }
@@ -249,7 +268,7 @@ AOH.AI = (function () {
         // swallow an army that three others could have used
         const want = Math.max(2, Math.ceil(plan.need - sent));
         const amount = Math.min(have, want);
-        const res = g.moveTroops(src, plan.tid, amount);
+        const res = move(src, plan.tid, amount);
         spent.set(src, (spent.get(src) || 0) + amount);
         sent += amount;
         acted++;
@@ -274,7 +293,7 @@ AOH.AI = (function () {
         if (P(n).owner !== c.id) continue;
         bestD = nd; best = n;
       }
-      if (best >= 0) g.moveTroops(pid, best, Math.floor(free * 0.85));
+      if (best >= 0) move(pid, best, Math.floor(free * 0.85));
     }
 
     /* ── 7. over the water ──
@@ -304,7 +323,8 @@ AOH.AI = (function () {
           }
           if (!worth) continue;
           const amount = Math.floor(have * 0.9);
-          if (g.moveTroops(pid, n, amount)) {
+          const r = move(pid, n, amount);
+          if (r && r.ok) {
             spent.set(pid, (spent.get(pid) || 0) + amount);
             landings++;
           }
@@ -312,6 +332,8 @@ AOH.AI = (function () {
         }
       }
     }
+
+    if (cmd) return;
 
     /* ── 8. diplomacy: only over states we already have a relation with, plus our
            immediate neighbours — keeps the relation table sparse on huge maps. */
@@ -335,5 +357,20 @@ AOH.AI = (function () {
     }
   }
 
-  return { runAll, runOne };
+  /* The player's AI commander. Returns what it did, for the report. */
+  function command(c, opt, onMove) {
+    const g = Gm();
+    if (!c || !c.alive) return null;
+    const stats = { recruited: 0, spent: 0, battles: 0, won: 0, lost: 0, moves: 0 };
+    const startProv = c.provinces.length;
+    runOne(c, g.alive(), null, {
+      recruit: opt.recruit, move: opt.move, neutral: opt.neutral,
+      budget: U.clamp(opt.budget, 0, 1), stats, onMove
+    });
+    g.computeCountry(c);
+    stats.gained = c.provinces.length - startProv;
+    return stats;
+  }
+
+  return { runAll, runOne, command };
 })();

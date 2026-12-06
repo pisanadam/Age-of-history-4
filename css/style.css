@@ -445,3 +445,11 @@ input[type=range]{width:100%;accent-color:var(--gold);cursor:pointer;height:20px
   #bottombar{height:50px}
   .tool-btn{height:40px;min-width:40px}
 }
+
+/* AI commander: the bottom-bar button glows while it is in charge */
+.tool-btn.auto-on{background:rgba(90,169,230,.2);border-color:var(--info)}
+.tool-btn.auto-on span{color:var(--info)}
+.auto-badge{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:9px;font:700 9.5px Inter,sans-serif;
+  letter-spacing:.3px;background:rgba(90,169,230,.2);color:var(--info);border:1px solid rgba(90,169,230,.5);vertical-align:middle}
+.switch-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;cursor:pointer}
+.switch-row input{width:18px;height:18px;accent-color:var(--gold)}
